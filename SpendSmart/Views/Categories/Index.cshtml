@@ -1,0 +1,17 @@
+@model IReadOnlyList<SpendSmart.Models.Category>
+@{ ViewData["Title"] = "Categories"; }
+<div class="dashboard-header"><div><span class="eyebrow"><i class="bi bi-tags"></i> Organization</span><h1>Categories</h1><p class="muted">Group spending so your patterns become easier to understand.</p></div></div>
+<div class="dashboard-lower">
+    <section class="demo-panel"><h3>Your categories</h3>
+        @foreach (var category in Model)
+        {
+            <div class="transaction-row"><span class="tx-icon" style="background:#e8f4f1;color:@category.Color"><i class="bi bi-tag"></i></span><span class="tx-info">@category.Name<small>@category.Type</small></span><form asp-action="Delete" method="post"><input type="hidden" name="id" value="@category.Id" /><button class="btn btn-sm btn-light text-danger" title="Deactivate"><i class="bi bi-trash"></i></button></form></div>
+        }
+    </section>
+    <section class="demo-panel"><h3>Add a category</h3><form asp-action="Create" method="post">
+        <div class="mb-3"><label class="form-label">Name</label><input class="form-control" name="name" required placeholder="e.g. Books" /></div>
+        <div class="mb-3"><label class="form-label">Type</label><select class="form-select" name="type"><option>Expense</option><option>Income</option></select></div>
+        <div class="mb-3"><label class="form-label">Color</label><input class="form-control form-control-color" type="color" name="color" value="#0F766E" /></div>
+        <button class="btn btn-primary">Add category</button>
+    </form></section>
+</div>

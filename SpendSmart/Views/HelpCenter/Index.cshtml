@@ -1,0 +1,367 @@
+@model SpendSmart.Models.HelpCenterIndexViewModel
+@{
+    ViewData["Title"] = "Help Center & Support";
+}
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-question-circle"></i> Help & Support</span>
+        <h1>Help Center</h1>
+        <p class="muted">Report an issue, manage support tickets, or find answers to common questions.</p>
+    </div>
+    @if (Model.IsAuthenticated && !Model.IsAdmin)
+    {
+        <a href="#report-form-card" class="btn btn-primary d-none d-md-inline-flex align-items-center gap-1">
+            <i class="bi bi-plus-circle"></i> Report a Problem
+        </a>
+    }
+</div>
+
+@if (!Model.IsAuthenticated)
+{
+    <div class="alert alert-info d-flex align-items-center gap-3 mb-4" role="alert">
+        <i class="bi bi-info-circle-fill fs-4 text-primary"></i>
+        <div class="flex-grow-1">
+            <strong class="d-block">Visitor Mode Active</strong>
+            You can view common FAQs below. To submit a support ticket or track existing problem reports, please sign in.
+        </div>
+        <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/HelpCenter" class="btn btn-sm btn-primary">Sign in</a>
+    </div>
+}
+
+@if (Model.IsAdmin)
+{
+    <!-- Admin Support Dashboard -->
+    <div class="dashboard-grid mb-4">
+        <div class="stat-card">
+            <i class="bi bi-ticket-detailed stat-icon text-primary"></i>
+            <span class="stat-label">Total Tickets</span>
+            <h2>@Model.TotalTickets</h2>
+            <span class="muted">All reported problems</span>
+        </div>
+        <div class="stat-card">
+            <i class="bi bi-exclamation-circle stat-icon text-warning"></i>
+            <span class="stat-label">Open</span>
+            <h2 class="text-warning">@Model.OpenTickets</h2>
+            <span class="muted">Pending review</span>
+        </div>
+        <div class="stat-card">
+            <i class="bi bi-clock-history stat-icon text-info"></i>
+            <span class="stat-label">In Progress</span>
+            <h2 class="text-info">@Model.InProgressTickets</h2>
+            <span class="muted">Under investigation</span>
+        </div>
+        <div class="stat-card">
+            <i class="bi bi-check-circle stat-icon text-success"></i>
+            <span class="stat-label">Resolved / Closed</span>
+            <h2 class="text-success">@Model.ResolvedTickets</h2>
+            <span class="muted">Completed tickets</span>
+        </div>
+    </div>
+
+    <section class="demo-panel">
+        <div class="panel-heading flex-wrap gap-2">
+            <div>
+                <h3>All Support Tickets</h3>
+                <small class="text-muted">Review problem reports and update ticket resolution status.</small>
+            </div>
+            <div class="d-flex gap-1 flex-wrap">
+                <a asp-action="Index" asp-route-status="All" class="btn btn-sm @(Model.SelectedStatusFilter == "All" ? "btn-primary" : "btn-light")">All</a>
+                <a asp-action="Index" asp-route-status="Open" class="btn btn-sm @(Model.SelectedStatusFilter == "Open" ? "btn-warning text-dark" : "btn-light")">Open (@Model.OpenTickets)</a>
+                <a asp-action="Index" asp-route-status="In Progress" class="btn btn-sm @(Model.SelectedStatusFilter == "In Progress" ? "btn-info text-white" : "btn-light")">In Progress</a>
+                <a asp-action="Index" asp-route-status="Resolved" class="btn btn-sm @(Model.SelectedStatusFilter == "Resolved" ? "btn-success" : "btn-light")">Resolved</a>
+                <a asp-action="Index" asp-route-status="Closed" class="btn btn-sm @(Model.SelectedStatusFilter == "Closed" ? "btn-secondary" : "btn-light")">Closed</a>
+            </div>
+        </div>
+
+        @if (!Model.Tickets.Any())
+        {
+            <div class="empty-state py-5">
+                <i class="bi bi-inbox fs-1 text-muted"></i>
+                <p class="mt-2 mb-0">No tickets found for filter: <strong>@Model.SelectedStatusFilter</strong></p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th style="width:70px">ID</th>
+                            <th>User</th>
+                            <th>Subject & Category</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ticket in Model.Tickets)
+                        {
+                            var priorityClass = ticket.Priority switch
+                            {
+                                "Urgent" => "bg-danger text-white",
+                                "High" => "bg-danger-subtle text-danger border border-danger",
+                                "Medium" => "bg-warning-subtle text-warning-emphasis border border-warning",
+                                _ => "bg-secondary-subtle text-secondary"
+                            };
+
+                            var statusClass = ticket.Status switch
+                            {
+                                "Resolved" => "bg-success text-white",
+                                "Closed" => "bg-secondary text-white",
+                                "In Progress" => "bg-info text-dark",
+                                _ => "bg-warning text-dark"
+                            };
+
+                            <tr>
+                                <td><span class="badge bg-light text-dark border">#@ticket.Id</span></td>
+                                <td>
+                                    <strong>@ticket.User.DisplayName</strong>
+                                    <small class="d-block text-muted">@@@ticket.User.UserName</small>
+                                </td>
+                                <td>
+                                    <span class="fw-semibold">@ticket.Subject</span>
+                                    <small class="d-block text-muted"><i class="bi bi-tag me-1"></i>@ticket.Category</small>
+                                </td>
+                                <td>
+                                    <span class="badge @priorityClass">@ticket.Priority</span>
+                                </td>
+                                <td>
+                                    <span class="badge @statusClass">@ticket.Status</span>
+                                </td>
+                                <td>
+                                    <small class="text-muted">@ticket.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small>
+                                </td>
+                                <td class="text-end">
+                                    <a asp-action="Details" asp-route-id="@ticket.Id" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil-square me-1"></i> Review & Resolve
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <!-- Regular User & Visitor View -->
+    <div class="row g-4">
+        <!-- Left Column: Report a Problem Form -->
+        <div class="col-lg-7">
+            <section class="demo-panel mb-4" id="report-form-card">
+                <div class="panel-heading">
+                    <div>
+                        <h3><i class="bi bi-bug me-1 text-teal"></i> Report a Problem</h3>
+                        <small class="text-muted">Create a support ticket. Our admin team will investigate and provide resolution notes.</small>
+                    </div>
+                </div>
+
+                @if (Model.IsAuthenticated)
+                {
+                    <form asp-action="Create" method="post" novalidate>
+                        <div asp-validation-summary="All" class="alert alert-danger py-2 small mb-3"></div>
+
+                        <div class="mb-3">
+                            <label asp-for="NewTicket.Subject" class="form-label fw-semibold">Subject <span class="text-danger">*</span></label>
+                            <input asp-for="NewTicket.Subject" name="NewTicket.Subject" class="form-control" placeholder="Brief summary of the issue (e.g., Unable to save October budget)" required />
+                            <span asp-validation-for="NewTicket.Subject" class="text-danger small"></span>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="NewTicket.Category" class="form-label fw-semibold">Category <span class="text-danger">*</span></label>
+                                <select asp-for="NewTicket.Category" name="NewTicket.Category" class="form-select">
+                                    <option value="Bug / Error">Bug / Error</option>
+                                    <option value="Transaction Issue">Transaction Issue</option>
+                                    <option value="Budget Issue">Budget Issue</option>
+                                    <option value="Account & Security">Account & Security</option>
+                                    <option value="Feature Request">Feature Request</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <span asp-validation-for="NewTicket.Category" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="NewTicket.Priority" class="form-label fw-semibold">Priority <span class="text-danger">*</span></label>
+                                <select asp-for="NewTicket.Priority" name="NewTicket.Priority" class="form-select">
+                                    <option value="Low">Low - Minor question or feedback</option>
+                                    <option value="Medium">Medium - Noticeable glitch</option>
+                                    <option value="High">High - Impairs important feature</option>
+                                    <option value="Urgent">Urgent - Blocking app usage</option>
+                                </select>
+                                <span asp-validation-for="NewTicket.Priority" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="NewTicket.Description" class="form-label fw-semibold">Description & Details <span class="text-danger">*</span></label>
+                            <textarea asp-for="NewTicket.Description" name="NewTicket.Description" class="form-control" rows="5" placeholder="Please describe what happened, steps to reproduce, or any relevant details..." required></textarea>
+                            <span asp-validation-for="NewTicket.Description" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-send-fill"></i> Submit Support Ticket
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="p-4 bg-light rounded border text-center">
+                        <i class="bi bi-lock-fill text-muted fs-2 d-block mb-2"></i>
+                        <h5>Sign in to Report a Problem</h5>
+                        <p class="text-muted small mb-3">You need to be logged into your SpendSmart account so our support team can follow up with your ticket.</p>
+                        <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/HelpCenter" class="btn btn-primary">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Sign in to create ticket
+                        </a>
+                    </div>
+                }
+            </section>
+
+            <!-- Self-Help & FAQ Accordion -->
+            <section class="demo-panel">
+                <h3><i class="bi bi-lightbulb me-1 text-warning"></i> Frequently Asked Questions</h3>
+                <div class="accordion accordion-flush mt-3" id="helpFaqAccordion">
+                    <div class="accordion-item border-bottom">
+                        <h2 class="accordion-header" id="faqOne">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne">
+                                How do monthly budgets work in SpendSmart?
+                            </button>
+                        </h2>
+                        <div id="collapseOne" class="accordion-collapse collapse" data-bs-parent="#helpFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                Budgets allow you to set monthly spending ceilings per category. When you log transactions, SpendSmart calculates your spent percentage and highlights your limits.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item border-bottom">
+                        <h2 class="accordion-header" id="faqTwo">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTwo">
+                                Can visitors add budgets or transactions?
+                            </button>
+                        </h2>
+                        <div id="collapseTwo" class="accordion-collapse collapse" data-bs-parent="#helpFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                No. Visitors can preview pages, but adding, modifying, or deleting budgets, transactions, and recurring payments requires signing into an account.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item border-bottom">
+                        <h2 class="accordion-header" id="faqThree">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#collapseThree">
+                                How do I enable or toggle Dark Mode?
+                            </button>
+                        </h2>
+                        <div id="collapseThree" class="accordion-collapse collapse" data-bs-parent="#helpFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                Click the moon/sun icon on the top right header bar. Your preference is saved automatically across all pages and sessions.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="faqFour">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFour">
+                                How will I know when my ticket is resolved?
+                            </button>
+                        </h2>
+                        <div id="collapseFour" class="accordion-collapse collapse" data-bs-parent="#helpFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                Once an administrator reviews your ticket, they will update the status and provide resolution notes. You will also receive an in-app alert notification on your Dashboard.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Right Column: My Support Tickets -->
+        <div class="col-lg-5">
+            <section class="demo-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>My Tickets</h3>
+                        <small class="text-muted">Track your submitted problem reports.</small>
+                    </div>
+                    @if (Model.IsAuthenticated && Model.Tickets.Any())
+                    {
+                        <span class="badge bg-light text-dark border">@Model.Tickets.Count</span>
+                    }
+                </div>
+
+                @if (!Model.IsAuthenticated)
+                {
+                    <div class="text-center py-4 text-muted">
+                        <p class="small mb-0">Sign in to view your submitted tickets.</p>
+                    </div>
+                }
+                else if (!Model.Tickets.Any())
+                {
+                    <div class="empty-state py-4 text-center">
+                        <i class="bi bi-chat-square-text fs-2 text-muted"></i>
+                        <p class="text-muted small mt-2 mb-0">You haven't submitted any support tickets yet.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-3">
+                        @foreach (var ticket in Model.Tickets)
+                        {
+                            var statusBadge = ticket.Status switch
+                            {
+                                "Resolved" => "bg-success text-white",
+                                "Closed" => "bg-secondary text-white",
+                                "In Progress" => "bg-info text-dark",
+                                _ => "bg-warning text-dark"
+                            };
+
+                            var priorityColor = ticket.Priority switch
+                            {
+                                "Urgent" => "text-danger fw-bold",
+                                "High" => "text-danger",
+                                "Medium" => "text-warning",
+                                _ => "text-muted"
+                            };
+
+                            <div class="p-3 rounded border bg-light">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <span class="fw-bold text-dark">#@ticket.Id: @ticket.Subject</span>
+                                    <span class="badge @statusBadge">@ticket.Status</span>
+                                </div>
+                                <div class="d-flex justify-content-between text-muted small mb-2">
+                                    <span><i class="bi bi-tag me-1"></i>@ticket.Category</span>
+                                    <span class="@priorityColor"><i class="bi bi-flag-fill me-1"></i>@ticket.Priority</span>
+                                </div>
+                                <p class="text-secondary small mb-2 text-truncate">@ticket.Description</p>
+
+                                @if (!string.IsNullOrWhiteSpace(ticket.AdminNotes))
+                                {
+                                    <div class="p-2 mb-2 bg-success-subtle border border-success-subtle rounded small">
+                                        <strong class="text-success d-block"><i class="bi bi-check2-circle me-1"></i>Admin Resolution Note:</strong>
+                                        <span class="text-dark">@ticket.AdminNotes</span>
+                                    </div>
+                                }
+
+                                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                                    <small class="text-muted">@ticket.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</small>
+                                    <a asp-action="Details" asp-route-id="@ticket.Id" class="small fw-semibold text-teal text-decoration-none">
+                                        View Details <i class="bi bi-arrow-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

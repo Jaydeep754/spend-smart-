@@ -1,0 +1,29 @@
+@{
+    ViewData["Title"] = "Smart expense tracking";
+}
+<section class="hero-section">
+    <div class="hero-copy">
+        <span class="eyebrow"><i class="bi bi-stars"></i> Your money, made clear</span>
+        <h1>Make every rupee<br /><span>count.</span></h1>
+        <p>@ViewBag.Tagline SpendSmart brings income, expenses, goals, and budgets together so you can make confident decisions every day.</p>
+        <div class="hero-actions"><a class="btn btn-primary btn-lg" asp-controller="Dashboard" asp-action="Index">Explore dashboard <i class="bi bi-arrow-up-right"></i></a><a class="btn btn-link btn-lg" href="#features">See how it works <i class="bi bi-arrow-down"></i></a></div>
+        <div class="hero-proof"><div class="proof-avatars"><span>AM</span><span>RK</span><span>PS</span></div><span>Built for students who want less money stress.</span></div>
+    </div>
+    <div class="hero-preview">
+        <div class="preview-glow"></div>
+        <div class="preview-card">
+            <div class="preview-top"><span>October 2026</span><i class="bi bi-three-dots"></i></div>
+            <p class="preview-label">Total balance</p><h2>Rs. 42,860.50</h2><span class="positive"><i class="bi bi-graph-up-arrow"></i> 12.8% from last month</span>
+            <div class="preview-chart"><span style="height:42%"></span><span style="height:58%"></span><span style="height:48%"></span><span style="height:72%"></span><span style="height:64%"></span><span style="height:88%"></span><span style="height:76%"></span><span style="height:100%"></span></div>
+            <div class="preview-footer"><span><i class="bi bi-circle-fill income-dot"></i> Income <strong>Rs. 28,500</strong></span><span><i class="bi bi-circle-fill expense-dot"></i> Expense <strong>Rs. 12,240</strong></span></div>
+        </div>
+    </div>
+</section>
+<section id="features" class="feature-section">
+    <div class="section-heading"><span class="eyebrow">Everything in one place</span><h2>Clarity for your everyday money.</h2><p>Simple tools that help you build better habits without the spreadsheet headache.</p></div>
+    <div class="feature-grid">
+        <article class="feature-card"><div class="feature-icon teal"><i class="bi bi-bar-chart-line"></i></div><h3>See the full picture</h3><p>Understand where your money goes with helpful summaries and visual reports.</p><span class="feature-number">01</span></article>
+        <article class="feature-card"><div class="feature-icon orange"><i class="bi bi-bullseye"></i></div><h3>Stay on track</h3><p>Set flexible budgets and savings goals that work with real student life.</p><span class="feature-number">02</span></article>
+        <article class="feature-card"><div class="feature-icon purple"><i class="bi bi-shield-check"></i></div><h3>Feel in control</h3><p>Your personal data stays yours, organized safely in one calm workspace.</p><span class="feature-number">03</span></article>
+    </div>
+</section>

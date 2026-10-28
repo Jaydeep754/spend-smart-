@@ -1,0 +1,136 @@
+@model SpendSmart.Models.BudgetPageViewModel
+@{ ViewData["Title"] = "Budgets"; }
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-bullseye"></i> Planning</span>
+        <h1>Budgets</h1>
+        <p class="muted">Set limits for your expense categories and receive automatic alerts before overspending.</p>
+    </div>
+</div>
+
+@if (User.Identity?.IsAuthenticated != true)
+{
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-4" role="alert">
+        <i class="bi bi-info-circle-fill fs-5"></i>
+        <div>
+            <strong>Visitor Mode:</strong> You can view current budgets. To create or delete budgets, please <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Budgets" class="alert-link fw-semibold">sign in to your account</a>.
+        </div>
+    </div>
+}
+
+<div class="dashboard-lower">
+    <section class="demo-panel">
+        <div class="panel-heading">
+            <h3>@Model.MonthName @Model.Year Budgets</h3>
+            <span class="badge bg-light text-dark border">@Model.Budgets.Count active</span>
+        </div>
+
+        @if (Model.Budgets == null || !Model.Budgets.Any())
+        {
+            <div class="empty-state py-4 text-center">
+                <i class="bi bi-wallet2 fs-2 text-muted"></i>
+                <p class="muted mt-2 mb-0">No budgets set for @Model.MonthName yet. Select a category on the right to set a limit.</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var budget in Model.Budgets)
+            {
+                var barColor = budget.IsExceeded ? "#dc2626" : (budget.IsNinetyPercentOrMore ? "#f59e0b" : "var(--teal)");
+                var badgeClass = budget.IsExceeded ? "bg-danger text-white" : (budget.IsNinetyPercentOrMore ? "bg-warning text-dark" : "bg-light text-muted border");
+
+                <div class="bar-row py-3 border-bottom">
+                    <div style="min-width: 140px;">
+                        <strong class="d-block text-dark">@budget.CategoryName</strong>
+                        @if (budget.IsExceeded)
+                        {
+                            <span class="badge bg-danger mt-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Exceeded</span>
+                        }
+                        else if (budget.IsNinetyPercentOrMore)
+                        {
+                            <span class="badge bg-warning text-dark mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>90% Reached</span>
+                        }
+                    </div>
+
+                    <div class="bar flex-grow-1 mx-3" style="height: 10px; background: #e5eeec; border-radius: 6px; overflow: hidden;">
+                        <i style="width: @budget.Percentage%; background: @barColor; height: 100%; display: block; border-radius: 6px; transition: width 0.3s ease;"></i>
+                    </div>
+
+                    <div class="text-end" style="min-width: 150px;">
+                        <strong class="d-block text-dark" style="font-size: 13.5px;">₹ @budget.Spent.ToString("N0") / @budget.Limit.ToString("N0")</strong>
+                        <small class="text-muted">@budget.Percentage.ToString("0")% used</small>
+                    </div>
+
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <div class="ms-2">
+                            <form asp-action="Delete" method="post" class="d-inline" onsubmit="return confirm('Delete this budget limit?');">
+                                <input type="hidden" name="id" value="@budget.Id" />
+                                <button type="submit" class="btn btn-sm btn-light text-danger" title="Delete budget"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </section>
+
+    <section class="demo-panel">
+        <div class="panel-heading">
+            <h3>Create a budget</h3>
+            <small class="text-muted">Choose an expense category and set your monthly limit.</small>
+        </div>
+
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form asp-action="Create" method="post">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Expense Category <span class="text-danger">*</span></label>
+                    <select class="form-select" name="categoryId" required>
+                        <option value="" disabled selected>-- Select an expense category --</option>
+                        @foreach (var category in Model.AvailableCategories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </select>
+                    <small class="text-muted">Existing expenses from this month will automatically be tracked against this limit.</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Monthly limit (₹) <span class="text-danger">*</span></label>
+                    <input class="form-control" type="number" min="1" step="0.01" name="limit" placeholder="e.g. 5000" required />
+                    <small class="text-muted">You will receive an in-app & email alert when 90% of this limit is reached.</small>
+                </div>
+
+                <button class="btn btn-primary d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-check2-circle"></i> Save budget
+                </button>
+            </form>
+        }
+        else
+        {
+            <div class="p-3 mb-3 bg-light rounded border text-muted small">
+                <i class="bi bi-lock-fill me-1 text-secondary"></i> Log in to create or edit budgets. Visitors can only view budgets.
+            </div>
+            <fieldset disabled>
+                <div class="mb-3">
+                    <label class="form-label text-muted">Expense Category</label>
+                    <select class="form-select" disabled>
+                        <option>-- Select an expense category --</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label text-muted">Monthly limit (₹)</label>
+                    <input class="form-control" type="number" placeholder="e.g. 5000" disabled />
+                </div>
+                <button class="btn btn-secondary" type="button" disabled>Save budget</button>
+            </fieldset>
+            <div class="mt-3">
+                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Budgets" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Sign in to add budget
+                </a>
+            </div>
+        }
+    </section>
+</div>

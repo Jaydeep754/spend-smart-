@@ -1,0 +1,25 @@
+@using System.Globalization
+@model IReadOnlyList<SpendSmart.Models.Transaction>
+@{
+    ViewData["Title"] = "Money calendar";
+    var year = (int)ViewBag.Year;
+}
+<div class="dashboard-header">
+    <div><span class="eyebrow"><i class="bi bi-calendar3"></i> Money calendar</span><h1>@year at a glance</h1><p class="muted">Every transaction is shown on the date it was recorded.</p></div>
+    <form method="get" class="year-picker"><label class="muted">Year</label><input class="form-control" type="number" name="year" value="@year" min="2000" max="2100" /><button class="btn btn-primary">View</button></form>
+</div>
+<div class="calendar-legend"><span><i class="bi bi-circle-fill legend-green"></i> Surplus month</span><span><i class="bi bi-circle-fill legend-red"></i> Deficit month</span><span><i class="bi bi-circle-fill legend-gray"></i> No entries</span></div>
+<div class="month-grid">
+@for (var month = 1; month <= 12; month++)
+{
+    var entries = Model.Where(x => x.TransactionDate.Month == month).ToList();
+    var income = entries.Where(x => x.Type == "Income").Sum(x => x.Amount);
+    var expense = entries.Where(x => x.Type == "Expense").Sum(x => x.Amount);
+    var status = entries.Count == 0 ? "month-empty" : income >= expense ? "month-surplus" : "month-deficit";
+    <a class="month-card @status" asp-action="Month" asp-route-year="@year" asp-route-month="@month">
+        <div class="month-card-top"><span>@CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedMonthName(month)</span><i class="bi bi-arrow-up-right"></i></div>
+        <strong>@(income - expense >= 0 ? "+" : "-") Rs. @Math.Abs(income - expense).ToString("N0")</strong>
+        <small>@(entries.Count == 0 ? "No entries" : $"{entries.Count} transactions · {expense:N0} spent")</small>
+    </a>
+}
+</div>

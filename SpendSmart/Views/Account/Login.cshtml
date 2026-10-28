@@ -1,0 +1,43 @@
+@model SpendSmart.Models.LoginViewModel
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Login - SpendSmart</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body class="auth-page">
+    <main class="auth-card">
+        <div class="brand justify-content-center">
+            <span class="brand-mark"><i class="bi bi-wallet2"></i></span>
+            <span>Spend<span class="brand-accent">Smart</span></span>
+        </div>
+        <h1>Welcome back</h1>
+        <p class="muted text-center">Sign in with your username or email to manage your finances.</p>
+        <form asp-action="Login" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+            <div class="mb-3">
+                <label asp-for="UserNameOrEmail" class="form-label">Username or Email</label>
+                <input asp-for="UserNameOrEmail" class="form-control" placeholder="Enter username or email address" autocomplete="username" required />
+                <span asp-validation-for="UserNameOrEmail" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Password" class="form-label">Password</label>
+                <input asp-for="Password" class="form-control" autocomplete="current-password" required />
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+            <div class="form-check mb-3">
+                <input asp-for="RememberMe" class="form-check-input" />
+                <label asp-for="RememberMe" class="form-check-label">Keep me signed in</label>
+            </div>
+            <button class="btn btn-primary w-100">Sign in</button>
+        </form>
+        @if (TempData["Message"] is string message) { <div class="alert alert-success mt-3">@message</div> }
+        <p class="text-center small mt-3 mb-0"><a asp-action="ForgotPassword">Forgot password?</a></p>
+        <p class="text-center small mt-3 mb-0">New here? <a asp-action="Register">Create an account</a></p>
+    </main>
+</body>
+</html>

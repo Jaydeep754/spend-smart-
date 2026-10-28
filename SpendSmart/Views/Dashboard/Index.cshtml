@@ -1,0 +1,124 @@
+@model SpendSmart.Models.DashboardViewModel
+@{ ViewData["Title"] = "Dashboard"; }
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-house"></i> Welcome, @User.Identity?.Name</span>
+        <h1>Money overview</h1>
+        <p class="muted">Track your financial pulse, automatic recurring expenses, and activity from one simple place.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-controller="RecurringTransactions" asp-action="Index"><i class="bi bi-arrow-repeat"></i> Recurring payments</a>
+        <a class="btn btn-primary" asp-controller="Transactions" asp-action="Index"><i class="bi bi-plus-lg"></i> Add transaction</a>
+    </div>
+</div>
+
+@if (Model.Alerts.Count > 0)
+{
+    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%); border-left: 4px solid #0284c7 !important;">
+        <div class="card-body p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-semibold text-primary d-flex align-items-center gap-2">
+                    <i class="bi bi-bell-fill text-primary"></i> Smart Alerts & Notifications
+                </span>
+                @if (Model.Alerts.Count > 1)
+                {
+                    <form asp-action="DismissAllAlerts" method="post" class="m-0">
+                        <button type="submit" class="btn btn-sm btn-link text-decoration-none p-0 text-muted">Clear all</button>
+                    </form>
+                }
+            </div>
+            <div class="d-flex flex-column gap-2">
+                @foreach (var alert in Model.Alerts)
+                {
+                    <div class="d-flex align-items-center justify-content-between bg-white p-2 px-3 rounded shadow-sm">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-success-subtle text-success p-1 px-2"><i class="bi bi-check-circle-fill"></i> Auto-Posted</span>
+                            <div>
+                                <span class="fw-medium text-dark">@alert.Title</span> — 
+                                <span class="text-secondary small">@alert.Message</span>
+                                <small class="text-muted ms-2">(@alert.CreatedAt.ToString("dd MMM, hh:mm tt"))</small>
+                            </div>
+                        </div>
+                        <form asp-action="DismissAlert" method="post" class="m-0 ms-2">
+                            <input type="hidden" name="id" value="@alert.Id" />
+                            <button type="submit" class="btn btn-sm btn-link text-muted p-0" title="Dismiss alert"><i class="bi bi-x-lg"></i></button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div class="dashboard-grid dashboard-grid-three">
+    <div class="stat-card"><i class="bi bi-wallet2 stat-icon"></i><span class="stat-label">Total balance</span><h2>₹ @Model.Balance.ToString("N2")</h2><span class="muted">Income minus expense</span></div>
+    <div class="stat-card income-card"><i class="bi bi-arrow-down-left stat-icon"></i><span class="stat-label">Income</span><h2>₹ @Model.Income.ToString("N2")</h2><span class="muted">This month</span></div>
+    <div class="stat-card expense-card"><i class="bi bi-arrow-up-right stat-icon"></i><span class="stat-label">Expense</span><h2>₹ @Model.Expense.ToString("N2")</h2><span class="muted">This month</span></div>
+</div>
+
+@if (Model.UpcomingRecurring.Count > 0)
+{
+    <div class="demo-panel mt-3">
+        <div class="panel-heading">
+            <h3 class="d-flex align-items-center gap-2"><i class="bi bi-calendar-event text-primary"></i> Upcoming recurring bills (Next 7 days)</h3>
+            <a class="small-link" asp-controller="RecurringTransactions" asp-action="Index">Manage payments</a>
+        </div>
+        <div class="row g-2 mt-1">
+            @foreach (var bill in Model.UpcomingRecurring)
+            {
+                var isDueToday = bill.NextDueDate.Date == DateTime.Today;
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-3 border rounded bg-light-subtle d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="fw-semibold">@bill.Name</div>
+                            <small class="text-muted">@bill.Category.Name · @bill.Frequency</small>
+                            <div class="small mt-1">
+                                @if (isDueToday)
+                                {
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-clock-fill"></i> Due Today</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary">Due @bill.NextDueDate.ToString("dd MMM")</span>
+                                }
+                            </div>
+                        </div>
+                        <strong class="text-primary fs-6">₹ @bill.Amount.ToString("N2")</strong>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div class="dashboard-lower mt-3">
+    <section class="demo-panel"><div class="panel-heading"><h3>Income insights</h3><span class="insight-badge income-badge">By percentage</span></div>
+        @if (Model.IncomeInsights.Count == 0) { <p class="muted">Add income to see the breakdown.</p> }
+        @foreach (var item in Model.IncomeInsights) { <div class="insight-row"><span class="insight-dot" style="background:@item.Color"></span><span class="tx-info">@item.Category<small>₹ @item.Amount.ToString("N2")</small></span><strong>@item.Percentage.ToString("N1")%</strong></div> }
+    </section>
+    <section class="demo-panel"><div class="panel-heading"><h3>Expense insights</h3><span class="insight-badge expense-badge">By percentage</span></div>
+        @if (Model.ExpenseInsights.Count == 0) { <p class="muted">Add expenses to see the breakdown.</p> }
+        @foreach (var item in Model.ExpenseInsights) { <div class="insight-row"><span class="insight-dot" style="background:@item.Color"></span><span class="tx-info">@item.Category<small>₹ @item.Amount.ToString("N2")</small></span><strong>@item.Percentage.ToString("N1")%</strong></div> }
+    </section>
+</div>
+
+<section class="demo-panel mt-3"><div class="panel-heading"><h3>Recent transactions</h3><a class="small-link" asp-controller="Transactions" asp-action="Index">View all</a></div>
+@if (Model.RecentTransactions.Count == 0) { <div class="empty-state"><i class="bi bi-journal-check"></i><strong>No transactions yet</strong><p>Use Add transaction or setup a recurring payment to record entries.</p></div> }
+@foreach (var tx in Model.RecentTransactions) { 
+    <a class="transaction-row text-decoration-none" asp-controller="Transactions" asp-action="Details" asp-route-id="@tx.Id">
+        <span class="tx-icon"><i class="bi @(tx.Type == "Income" ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i></span>
+        <span class="tx-info">
+            <span class="d-flex align-items-center gap-1">
+                @tx.Description
+                @if (tx.RecurringTransactionId != null || tx.Remarks.Contains("recurring", StringComparison.OrdinalIgnoreCase))
+                {
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;"><i class="bi bi-arrow-repeat"></i> Recurring</span>
+                }
+            </span>
+            <small>@tx.Category.Name · @tx.TransactionDate.ToString("dd MMM yyyy")</small>
+        </span>
+        <span class="@(tx.Type == "Income" ? "trend-up" : "tx-amount")">@(tx.Type == "Income" ? "+" : "-") ₹ @tx.Amount.ToString("N2")</span>
+    </a> 
+}
+</section>

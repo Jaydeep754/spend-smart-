@@ -1,0 +1,22 @@
+@model IReadOnlyList<SpendSmart.Models.Transaction>
+@{
+    var year = (int)ViewBag.Year;
+    var month = (int)ViewBag.Month;
+    var firstDay = new DateTime(year, month, 1);
+    var days = DateTime.DaysInMonth(year, month);
+    var income = Model.Where(x => x.Type == "Income").Sum(x => x.Amount);
+    var expense = Model.Where(x => x.Type == "Expense").Sum(x => x.Amount);
+    ViewData["Title"] = firstDay.ToString("MMMM yyyy");
+}
+<div class="dashboard-header"><div><a class="back-link" asp-action="Index" asp-route-year="@year"><i class="bi bi-arrow-left"></i> All months</a><h1>@firstDay.ToString("MMMM yyyy")</h1><p class="muted">Transactions appear below on their recorded dates.</p></div><div class="month-nav"><a class="btn btn-light" asp-action="Month" asp-route-year="@year" asp-route-month="@(month == 1 ? 12 : month - 1)"><i class="bi bi-chevron-left"></i></a><a class="btn btn-light" asp-action="Month" asp-route-year="@year" asp-route-month="@(month == 12 ? 1 : month + 1)"><i class="bi bi-chevron-right"></i></a></div></div>
+<div class="dashboard-grid month-summary"><div class="stat-card"><span class="stat-label">Income</span><h2 class="income-value">Rs. @income.ToString("N2")</h2></div><div class="stat-card"><span class="stat-label">Expenses</span><h2 class="expense-value">Rs. @expense.ToString("N2")</h2></div><div class="stat-card"><span class="stat-label">Monthly result</span><h2 class="@(income >= expense ? "income-value" : "expense-value")">@(income >= expense ? "+" : "-") Rs. @Math.Abs(income - expense).ToString("N2")</h2></div></div>
+<div class="calendar-week-head"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+<div class="calendar-month-grid">
+@for (var blank = 1; blank < ((int)firstDay.DayOfWeek == 0 ? 7 : (int)firstDay.DayOfWeek); blank++) { <div class="day-cell day-blank"></div> }
+@for (var day = 1; day <= days; day++)
+{
+    var current = new DateTime(year, month, day);
+    var dayEntries = Model.Where(x => x.TransactionDate.Date == current).ToList();
+    <div class="day-cell @(dayEntries.Any() ? "day-has-entry" : "")"><div class="day-number">@day</div>@foreach (var entry in dayEntries){<a class="day-entry @(entry.Type == "Income" ? "day-income" : "day-expense")" asp-controller="Transactions" asp-action="Details" asp-route-id="@entry.Id"><span>@entry.Description</span><strong>@(entry.Type == "Income" ? "+" : "-")@entry.Amount.ToString("N0")</strong></a>}</div>
+}
+</div>

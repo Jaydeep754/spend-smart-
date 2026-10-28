@@ -1,0 +1,181 @@
+@model SpendSmart.Models.AdminDashboardViewModel
+@{ ViewData["Title"] = "Admin panel"; }
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-shield-check"></i> Administration</span>
+        <h1>Admin panel</h1>
+        <p class="muted">Monitor user activity, handle support problem reports, and manage accounts.</p>
+    </div>
+</div>
+@if (TempData["AdminMessage"] is string message) { <div class="alert alert-success">@message</div> }
+@if (TempData["AdminError"] is string error) { <div class="alert alert-danger">@error</div> }
+
+<div class="dashboard-grid dashboard-grid-three">
+    <div class="stat-card"><i class="bi bi-people stat-icon"></i><span class="stat-label">Total registered users</span><h2>@Model.TotalUsers</h2></div>
+    <div class="stat-card"><i class="bi bi-person-check stat-icon"></i><span class="stat-label">Active users</span><h2>@Model.ActiveUsers</h2></div>
+    <div class="stat-card"><i class="bi bi-person-plus stat-icon"></i><span class="stat-label">New users this month</span><h2>@Model.NewUsersThisMonth</h2></div>
+    <div class="stat-card"><i class="bi bi-person-x stat-icon"></i><span class="stat-label">Suspended accounts</span><h2>@Model.SuspendedAccounts</h2></div>
+    <div class="stat-card"><i class="bi bi-arrow-left-right stat-icon"></i><span class="stat-label">Total transactions recorded</span><h2>@Model.TotalTransactions</h2></div>
+    <div class="stat-card">
+        <i class="bi bi-ticket-detailed stat-icon @(Model.UnseenTicketsCount > 0 ? "text-danger" : "text-primary")"></i>
+        <span class="stat-label">Reported Problems</span>
+        <h2>@Model.TotalTickets</h2>
+        @if (Model.UnseenTicketsCount > 0)
+        {
+            <span class="badge bg-danger rounded-pill">@Model.UnseenTicketsCount new unseen</span>
+        }
+        else
+        {
+            <span class="muted">All reviewed</span>
+        }
+    </div>
+</div>
+
+<!-- Support Tickets Raised by Users Section -->
+<section class="demo-panel mt-4">
+    <div class="panel-heading flex-wrap gap-2">
+        <div>
+            <h3>
+                <i class="bi bi-ticket-perforated text-teal me-1"></i> User Problem Reports & Support Tickets
+                @if (Model.UnseenTicketsCount > 0)
+                {
+                    <span class="badge bg-danger rounded-pill ms-2">@Model.UnseenTicketsCount NEW</span>
+                }
+            </h3>
+            <small class="text-muted">Problem tickets raised by users. Clicking "View Problem" marks the ticket as reviewed and removes the highlight.</small>
+        </div>
+        <a asp-controller="HelpCenter" asp-action="Index" class="btn btn-sm btn-outline-primary">
+            Help Center Hub <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+
+    @if (!Model.RecentTickets.Any())
+    {
+        <div class="empty-state py-4 text-center">
+            <i class="bi bi-inbox fs-2 text-muted"></i>
+            <p class="text-muted small mt-2 mb-0">No problem reports submitted yet.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th style="width:90px">Ticket</th>
+                        <th>User</th>
+                        <th>Problem Subject & Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Reported Date</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ticket in Model.RecentTickets)
+                    {
+                        var isUnseen = !ticket.IsSeenByAdmin;
+                        var rowClass = isUnseen ? "table-warning border-start border-4 border-warning fw-semibold" : "";
+                        var statusBadge = ticket.Status switch
+                        {
+                            "Resolved" => "bg-success text-white",
+                            "Closed" => "bg-secondary text-white",
+                            "In Progress" => "bg-info text-dark",
+                            _ => "bg-warning text-dark"
+                        };
+                        var priorityBadge = ticket.Priority switch
+                        {
+                            "Urgent" => "bg-danger text-white",
+                            "High" => "bg-danger-subtle text-danger border border-danger",
+                            "Medium" => "bg-warning-subtle text-warning-emphasis border border-warning",
+                            _ => "bg-secondary-subtle text-secondary"
+                        };
+
+                        <tr class="@rowClass">
+                            <td>
+                                <span class="badge bg-light text-dark border">#@ticket.Id</span>
+                                @if (isUnseen)
+                                {
+                                    <span class="badge bg-danger ms-1" title="Unseen problem">1 NEW</span>
+                                }
+                            </td>
+                            <td>
+                                <strong>@ticket.User.DisplayName</strong>
+                                <small class="d-block text-muted">@@@ticket.User.UserName</small>
+                            </td>
+                            <td>
+                                <div class="text-dark">@ticket.Subject</div>
+                                <small class="text-muted"><i class="bi bi-tag me-1"></i>@ticket.Category</small>
+                            </td>
+                            <td><span class="badge @priorityBadge">@ticket.Priority</span></td>
+                            <td><span class="badge @statusBadge">@ticket.Status</span></td>
+                            <td><small class="text-muted">@ticket.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small></td>
+                            <td class="text-end">
+                                <a asp-controller="HelpCenter" asp-action="Details" asp-route-id="@ticket.Id" class="btn btn-sm @(isUnseen ? "btn-primary shadow-sm" : "btn-outline-primary")">
+                                    <i class="bi bi-eye me-1"></i> View Problem
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<!-- Registered Users Section -->
+<section class="demo-panel mt-4">
+    <div class="panel-heading"><h3>User accounts</h3></div>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>User</th><th>Email</th><th>Transactions</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var user in Model.Users)
+            {
+                <tr>
+                    <td><strong>@user.DisplayName</strong><small class="d-block text-muted">@user.UserName · @user.Role</small></td>
+                    <td>@(user.Email ?? "Not provided")</td>
+                    <td>@user.TransactionCount</td>
+                    <td><span class="badge @(user.IsSuspended ? "text-bg-danger" : "text-bg-success")">@(user.IsSuspended ? "Suspended" : "Active")</span></td>
+                    <td class="text-end">
+                        @if (!string.IsNullOrWhiteSpace(user.Email))
+                        {
+                            <button class="btn btn-sm btn-light me-1" data-bs-toggle="modal" data-bs-target="#emailModal" data-user-id="@user.Id" data-user-name="@user.DisplayName"><i class="bi bi-envelope"></i> Email</button>
+                        }
+                        @if (user.Id != int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
+                        {
+                            <form asp-action="ToggleSuspension" method="post" class="d-inline"><input type="hidden" name="id" value="@user.Id" /><button class="btn btn-sm @(user.IsSuspended ? "btn-outline-success" : "btn-outline-danger")">@(user.IsSuspended ? "Reactivate" : "Suspend")</button></form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="modal fade" id="emailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog"><div class="modal-content">
+        <form asp-action="SendEmail" method="post">
+            <div class="modal-header"><h5 class="modal-title">Email user</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="UserId" id="emailUserId" />
+                <p class="text-muted small">Sending to <strong id="emailUserName"></strong></p>
+                <div class="mb-3"><label class="form-label">Subject</label><input class="form-control" name="Subject" maxlength="200" required /></div>
+                <div><label class="form-label">Message</label><textarea class="form-control" name="Message" rows="6" maxlength="5000" required></textarea></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="bi bi-send"></i> Send email</button></div>
+        </form>
+    </div></div>
+</div>
+
+@section Scripts {
+<script>
+document.getElementById('emailModal').addEventListener('show.bs.modal', function (event) {
+    const button = event.relatedTarget;
+    document.getElementById('emailUserId').value = button.dataset.userId;
+    document.getElementById('emailUserName').textContent = button.dataset.userName;
+});
+</script>
+}

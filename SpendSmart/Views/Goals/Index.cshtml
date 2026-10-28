@@ -1,0 +1,89 @@
+@model List<SpendSmart.Models.GoalItem>
+@{ ViewData["Title"] = "Goals"; }
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-stars"></i> Savings</span>
+        <h1>Goals</h1>
+        <p class="muted">Give your next milestone a name and a number.</p>
+    </div>
+</div>
+
+@if (User.Identity?.IsAuthenticated != true)
+{
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-4" role="alert">
+        <i class="bi bi-info-circle-fill fs-5"></i>
+        <div>
+            <strong>Visitor Mode:</strong> You can view goals. To create goals or add money, please <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Goals" class="alert-link fw-semibold">sign in to your account</a>.
+        </div>
+    </div>
+}
+
+<div class="dashboard-lower">
+    <section class="demo-panel">
+        <h3>Active goals</h3>
+        @if (Model == null || !Model.Any())
+        {
+            <p class="muted mt-3 mb-0">No active goals yet.</p>
+        }
+        else
+        {
+            @foreach (var goal in Model)
+            {
+                var percent = goal.Target == 0 ? 0 : Math.Min(100, goal.Saved / goal.Target * 100);
+                <div class="transaction-row">
+                    <span class="tx-icon"><i class="bi bi-trophy"></i></span>
+                    <span class="tx-info">
+                        @goal.Name
+                        <small>@percent.ToString("0")% saved · target @goal.TargetDate.ToString("dd MMM yyyy")</small>
+                        <div class="bar mt-2"><i style="width:@percent%"></i></div>
+                    </span>
+                    <strong>Rs. @goal.Saved.ToString("N0")</strong>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <form asp-action="Delete" method="post" class="d-inline">
+                            <input type="hidden" name="id" value="@goal.Id" />
+                            <button type="submit" class="btn btn-sm btn-light text-danger" title="Delete goal"><i class="bi bi-trash"></i></button>
+                        </form>
+                    }
+                </div>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <form asp-action="AddMoney" method="post" class="input-group input-group-sm mt-2 mb-3">
+                        <input type="hidden" name="id" value="@goal.Id" />
+                        <input class="form-control" type="number" min="1" step="0.01" name="amount" placeholder="Add money (Rs.)" required />
+                        <button class="btn btn-outline-success">Add</button>
+                    </form>
+                }
+            }
+        }
+    </section>
+    <section class="demo-panel">
+        <h3>Create a goal</h3>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form asp-action="Create" method="post">
+                <div class="mb-3"><label class="form-label">Goal name</label><input class="form-control" name="name" required placeholder="e.g. Emergency fund" /></div>
+                <div class="mb-3"><label class="form-label">Target amount (Rs.)</label><input class="form-control" type="number" min="1" step="0.01" name="target" required /></div>
+                <div class="mb-3"><label class="form-label">Target date</label><input class="form-control" type="date" name="targetDate" required /></div>
+                <button class="btn btn-primary">Create goal</button>
+            </form>
+        }
+        else
+        {
+            <div class="p-3 mb-3 bg-light rounded border text-muted small">
+                <i class="bi bi-lock-fill me-1 text-secondary"></i> Log in to create new goals. Visitors can only view goals.
+            </div>
+            <fieldset disabled>
+                <div class="mb-3"><label class="form-label text-muted">Goal name</label><input class="form-control" placeholder="e.g. Emergency fund" disabled /></div>
+                <div class="mb-3"><label class="form-label text-muted">Target amount (Rs.)</label><input class="form-control" type="number" placeholder="Target amount" disabled /></div>
+                <div class="mb-3"><label class="form-label text-muted">Target date</label><input class="form-control" type="date" disabled /></div>
+                <button class="btn btn-secondary" type="button" disabled>Create goal</button>
+            </fieldset>
+            <div class="mt-3">
+                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Goals" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Sign in to create goal
+                </a>
+            </div>
+        }
+    </section>
+</div>

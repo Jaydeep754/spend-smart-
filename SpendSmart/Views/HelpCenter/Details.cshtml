@@ -1,0 +1,157 @@
+@model SpendSmart.Models.SupportTicket
+@{
+    ViewData["Title"] = $"Ticket #{Model.Id} - Help Center";
+    bool isAdmin = ViewBag.IsAdmin ?? false;
+
+    var statusBadge = Model.Status switch
+    {
+        "Resolved" => "bg-success text-white",
+        "Closed" => "bg-secondary text-white",
+        "In Progress" => "bg-info text-dark",
+        _ => "bg-warning text-dark"
+    };
+
+    var priorityBadge = Model.Priority switch
+    {
+        "Urgent" => "bg-danger text-white",
+        "High" => "bg-danger-subtle text-danger border border-danger",
+        "Medium" => "bg-warning-subtle text-warning-emphasis border border-warning",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+}
+
+<div class="mb-3">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+        <i class="bi bi-arrow-left"></i> Back to Help Center
+    </a>
+</div>
+
+<div class="dashboard-header mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-light text-dark border fs-6">Ticket #@Model.Id</span>
+            <span class="badge @statusBadge">@Model.Status</span>
+            <span class="badge @priorityBadge">@Model.Priority Priority</span>
+        </div>
+        <h1>@Model.Subject</h1>
+        <p class="muted">
+            Reported by <strong>@Model.User.DisplayName</strong> (@@@Model.User.UserName) on @Model.CreatedAt.ToLocalTime().ToString("dd MMMM yyyy, HH:mm")
+            @if (!string.IsNullOrWhiteSpace(Model.User.Email))
+            {
+                <span>· <i class="bi bi-envelope"></i> @Model.User.Email</span>
+            }
+        </p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Problem Details Column -->
+    <div class="col-lg-7">
+        <section class="demo-panel mb-4">
+            <div class="panel-heading">
+                <h3><i class="bi bi-file-text me-1 text-teal"></i> Ticket Information</h3>
+                <span class="badge bg-light text-dark border">@Model.Category</span>
+            </div>
+
+            <div class="mb-3">
+                <span class="stat-label">Category</span>
+                <p class="fw-semibold">@Model.Category</p>
+            </div>
+
+            <div class="mb-3">
+                <span class="stat-label">Description of Problem</span>
+                <div class="p-3 bg-light rounded border mt-1" style="white-space: pre-wrap; font-size: 14px; line-height: 1.6;">@Model.Description</div>
+            </div>
+
+            <div class="row text-muted small pt-2 border-top">
+                <div class="col-6">
+                    <span>Created: </span><strong>@Model.CreatedAt.ToLocalTime().ToString("g")</strong>
+                </div>
+                <div class="col-6 text-end">
+                    <span>Last Updated: </span><strong>@(Model.UpdatedAt.HasValue ? Model.UpdatedAt.Value.ToLocalTime().ToString("g") : "Not yet")</strong>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Resolution & Admin Status Column -->
+    <div class="col-lg-5">
+        <section class="demo-panel mb-4">
+            <div class="panel-heading">
+                <h3><i class="bi bi-shield-check me-1 text-primary"></i> Resolution Status</h3>
+                <span class="badge @statusBadge">@Model.Status</span>
+            </div>
+
+            @if (Model.Status is "Resolved" or "Closed")
+            {
+                <div class="p-3 bg-success-subtle border border-success-subtle rounded mb-3">
+                    <div class="d-flex align-items-center gap-2 text-success fw-bold mb-1">
+                        <i class="bi bi-check-circle-fill fs-5"></i>
+                        <span>Ticket Resolved</span>
+                    </div>
+                    <small class="text-muted d-block">
+                        Resolved on @(Model.ResolvedAt.HasValue ? Model.ResolvedAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "Recently")
+                        @(Model.ResolvedByAdmin != null ? $"by {Model.ResolvedByAdmin.DisplayName}" : "")
+                    </small>
+                </div>
+            }
+            else
+            {
+                <div class="p-3 bg-warning-subtle border border-warning-subtle rounded mb-3">
+                    <div class="d-flex align-items-center gap-2 text-warning-emphasis fw-bold mb-1">
+                        <i class="bi bi-hourglass-split fs-5"></i>
+                        <span>In Progress / Awaiting Resolution</span>
+                    </div>
+                    <small class="text-muted d-block">Support team is currently investigating this report.</small>
+                </div>
+            }
+
+            <div class="mb-3">
+                <span class="stat-label">Admin Resolution Notes</span>
+                @if (!string.IsNullOrWhiteSpace(Model.AdminNotes))
+                {
+                    <div class="p-3 rounded border bg-light mt-1" style="white-space: pre-wrap; font-size: 13.5px;">
+                        @Model.AdminNotes
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted small italic mt-1">No admin resolution notes provided yet.</p>
+                }
+            </div>
+
+            @if (isAdmin)
+            {
+                <!-- Admin Resolution Management Form -->
+                <div class="pt-3 border-top mt-4">
+                    <h5 class="fw-bold text-dark mb-2"><i class="bi bi-gear-fill me-1"></i> Admin Resolution Control</h5>
+                    <p class="text-muted small mb-3">Update this ticket's resolution status and add notes for the user.</p>
+
+                    <form asp-action="UpdateResolution" method="post">
+                        <input type="hidden" name="TicketId" value="@Model.Id" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Resolution Status <span class="text-danger">*</span></label>
+                            <select name="Status" class="form-select">
+                                <option value="Open" selected="@(Model.Status == "Open")">Open - Needs investigation</option>
+                                <option value="In Progress" selected="@(Model.Status == "In Progress")">In Progress - Currently working</option>
+                                <option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved - Solution implemented</option>
+                                <option value="Closed" selected="@(Model.Status == "Closed")">Closed - Archived / Done</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Resolution Notes & Guidance</label>
+                            <textarea name="AdminNotes" class="form-control" rows="4" placeholder="Explain the root cause, fix applied, or response for the user...">@Model.AdminNotes</textarea>
+                            <small class="text-muted">The user will see this note and receive an alert notification.</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2">
+                            <i class="bi bi-check2-circle"></i> Save Resolution Status
+                        </button>
+                    </form>
+                </div>
+            }
+        </section>
+    </div>
+</div>
