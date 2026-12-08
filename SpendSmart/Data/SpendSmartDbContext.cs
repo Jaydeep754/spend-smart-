@@ -28,6 +28,18 @@ public sealed class SpendSmartDbContext : DbContext
     public DbSet<SipModificationHistory> SipModificationHistories => Set<SipModificationHistory>();
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // SQLite has no native decimal type and cannot SUM/AVG/MIN/MAX decimal columns
+        // (EF stores them as TEXT). Store money as REAL on SQLite so totals work.
+        // SQL Server keeps real decimal(18,2) columns.
+        if (Database.IsSqlite())
+        {
+            configurationBuilder.Properties<decimal>().HaveConversion<double>();
+            configurationBuilder.Properties<decimal?>().HaveConversion<double?>();
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var utcNowDefault = Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
