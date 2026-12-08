@@ -30,17 +30,21 @@ public sealed class SpendSmartDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var utcNowDefault = Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
+            ? "CURRENT_TIMESTAMP"
+            : "GETUTCDATE()";
+
         modelBuilder.Entity<AppUser>().HasIndex(x => x.UserName).IsUnique();
         modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique().HasFilter("[Email] IS NOT NULL")
             .HasDatabaseName("IX_Users_Email_Unique");
-        modelBuilder.Entity<AppUser>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<AppUser>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<AppUser>().Property(x => x.IsSuspended).HasDefaultValue(false);
 
         modelBuilder.Entity<Transaction>().Property(x => x.Amount).HasPrecision(18, 2);
 
         modelBuilder.Entity<SavingsGoal>().Property(x => x.Target).HasPrecision(18, 2);
         modelBuilder.Entity<SavingsGoal>().Property(x => x.Saved).HasPrecision(18, 2);
-        modelBuilder.Entity<SavingsGoal>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SavingsGoal>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SavingsGoal>()
             .HasOne(x => x.User).WithMany()
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -68,7 +72,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<RecurringTransaction>()
             .HasIndex(x => new { x.UserId, x.IsActive, x.NextDueDate });
 
-        modelBuilder.Entity<Alert>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<Alert>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<Alert>().Property(x => x.IsRead).HasDefaultValue(false);
         modelBuilder.Entity<Alert>()
             .HasOne(x => x.User).WithMany()
@@ -79,7 +83,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<Alert>()
             .HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAt }).IsDescending(false, false, true);
 
-        modelBuilder.Entity<SupportTicket>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SupportTicket>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SupportTicket>().Property(x => x.Status).HasDefaultValue(TicketStatuses.Open);
         modelBuilder.Entity<SupportTicket>()
             .HasOne(x => x.User).WithMany()
@@ -91,7 +95,7 @@ public sealed class SpendSmartDbContext : DbContext
             .HasIndex(x => new { x.UserId, x.Status, x.CreatedAt }).IsDescending(false, false, true);
 
         modelBuilder.Entity<Budget>().Property(x => x.MonthlyLimit).HasPrecision(18, 2);
-        modelBuilder.Entity<Budget>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<Budget>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<Budget>().Property(x => x.EmailAlertSent).HasDefaultValue(false);
         modelBuilder.Entity<Budget>()
             .HasOne(x => x.User).WithMany()
@@ -104,7 +108,7 @@ public sealed class SpendSmartDbContext : DbContext
 
         // CashAccount configuration
         modelBuilder.Entity<CashAccount>().Property(x => x.OpeningBalance).HasPrecision(18, 2);
-        modelBuilder.Entity<CashAccount>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<CashAccount>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<CashAccount>().Property(x => x.IsActive).HasDefaultValue(true);
         modelBuilder.Entity<CashAccount>()
             .HasOne(x => x.User).WithMany(x => x.CashAccounts)
@@ -128,7 +132,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<FixedDeposit>().Property(x => x.InterestPaidPreviously).HasPrecision(18, 2);
         modelBuilder.Entity<FixedDeposit>().Property(x => x.ActualSettlementAmount).HasPrecision(18, 2);
         modelBuilder.Entity<FixedDeposit>().Property(x => x.ConfirmedInterestReceived).HasPrecision(18, 2);
-        modelBuilder.Entity<FixedDeposit>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<FixedDeposit>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<FixedDeposit>()
             .HasOne(x => x.User).WithMany(x => x.FixedDeposits)
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -152,7 +156,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<RecurringDeposit>().Property(x => x.InterestPaidPreviously).HasPrecision(18, 2);
         modelBuilder.Entity<RecurringDeposit>().Property(x => x.ActualSettlementAmount).HasPrecision(18, 2);
         modelBuilder.Entity<RecurringDeposit>().Property(x => x.ConfirmedInterestReceived).HasPrecision(18, 2);
-        modelBuilder.Entity<RecurringDeposit>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<RecurringDeposit>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<RecurringDeposit>()
             .HasOne(x => x.User).WithMany(x => x.RecurringDeposits)
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -193,7 +197,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<StockInvestment>().Property(x => x.BuyPrice).HasPrecision(18, 2);
         modelBuilder.Entity<StockInvestment>().Property(x => x.RemainingAmount).HasPrecision(18, 2);
         modelBuilder.Entity<StockInvestment>().Property(x => x.CurrentEstimatedValue).HasPrecision(18, 2);
-        modelBuilder.Entity<StockInvestment>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<StockInvestment>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<StockInvestment>()
             .HasOne(x => x.User).WithMany(x => x.StockInvestments)
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -206,7 +210,7 @@ public sealed class SpendSmartDbContext : DbContext
         // StockPurchase configuration
         modelBuilder.Entity<StockPurchase>().Property(x => x.PurchasePrice).HasPrecision(18, 4);
         modelBuilder.Entity<StockPurchase>().Property(x => x.TotalAmount).HasPrecision(18, 2);
-        modelBuilder.Entity<StockPurchase>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<StockPurchase>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<StockPurchase>()
             .HasOne(x => x.User).WithMany()
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -229,7 +233,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<StockSale>().Property(x => x.RealisedGainLoss).HasPrecision(18, 2);
         modelBuilder.Entity<StockSale>().Property(x => x.QuantitySold).HasPrecision(18, 4);
         modelBuilder.Entity<StockSale>().Property(x => x.SalePrice).HasPrecision(18, 2);
-        modelBuilder.Entity<StockSale>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<StockSale>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<StockSale>()
             .HasOne(x => x.User).WithMany()
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -246,7 +250,7 @@ public sealed class SpendSmartDbContext : DbContext
             .HasIndex(x => new { x.UserId, x.StockName });
         modelBuilder.Entity<StockSale>().HasIndex(x => x.ClientRequestId);
 
-        modelBuilder.Entity<AdminAuditLog>().Property(x => x.Timestamp).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<AdminAuditLog>().Property(x => x.Timestamp).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<AdminAuditLog>()
             .HasOne(x => x.AdminUser).WithMany()
             .HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Cascade);
@@ -259,7 +263,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<MutualFundSip>().Property(x => x.RemainingCostBasis).HasPrecision(18, 2);
         modelBuilder.Entity<MutualFundSip>().Property(x => x.TotalUnitsHeld).HasPrecision(18, 4);
         modelBuilder.Entity<MutualFundSip>().Property(x => x.AverageCostPerUnit).HasPrecision(18, 4);
-        modelBuilder.Entity<MutualFundSip>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<MutualFundSip>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<MutualFundSip>()
             .HasOne(x => x.User).WithMany(x => x.MutualFundSips)
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -276,7 +280,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<SipInstallment>().Property(x => x.InvestmentAmount).HasPrecision(18, 2);
         modelBuilder.Entity<SipInstallment>().Property(x => x.ApplicableNAV).HasPrecision(18, 4);
         modelBuilder.Entity<SipInstallment>().Property(x => x.UnitsPurchased).HasPrecision(18, 4);
-        modelBuilder.Entity<SipInstallment>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SipInstallment>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SipInstallment>()
             .HasOne(x => x.MutualFundSip).WithMany(x => x.Installments)
             .HasForeignKey(x => x.MutualFundSipId).OnDelete(DeleteBehavior.Cascade);
@@ -295,7 +299,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<SipRedemption>().Property(x => x.GrossProceeds).HasPrecision(18, 2);
         modelBuilder.Entity<SipRedemption>().Property(x => x.CostBasis).HasPrecision(18, 2);
         modelBuilder.Entity<SipRedemption>().Property(x => x.RealisedProfitLoss).HasPrecision(18, 2);
-        modelBuilder.Entity<SipRedemption>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SipRedemption>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SipRedemption>()
             .HasOne(x => x.User).WithMany()
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -314,7 +318,7 @@ public sealed class SpendSmartDbContext : DbContext
         // SipModificationHistory configuration
         modelBuilder.Entity<SipModificationHistory>().Property(x => x.PreviousAmount).HasPrecision(18, 2);
         modelBuilder.Entity<SipModificationHistory>().Property(x => x.NewAmount).HasPrecision(18, 2);
-        modelBuilder.Entity<SipModificationHistory>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SipModificationHistory>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SipModificationHistory>()
             .HasOne(x => x.MutualFundSip).WithMany(x => x.Modifications)
             .HasForeignKey(x => x.MutualFundSipId).OnDelete(DeleteBehavior.Cascade);

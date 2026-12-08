@@ -9,8 +9,15 @@ public static class DatabaseSeeder
     public static async Task SeedAsync(IServiceProvider services)
     {
         var db = services.GetRequiredService<SpendSmartDbContext>();
-        await LegacyDatabaseBaseline.EnsureBaselinedAsync(db);
-        await db.Database.MigrateAsync();
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+        else
+        {
+            await LegacyDatabaseBaseline.EnsureBaselinedAsync(db);
+            await db.Database.MigrateAsync();
+        }
 
         if (!await db.Users.AnyAsync())
         {
