@@ -10,7 +10,9 @@ public static class DatabaseSeeder
     {
         var db = services.GetRequiredService<SpendSmartDbContext>();
         await db.Database.EnsureCreatedAsync();
-        await db.Database.ExecuteSqlRawAsync("""
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
             IF COL_LENGTH('Transactions', 'Remarks') IS NULL
                 ALTER TABLE [Transactions] ADD [Remarks] nvarchar(1000) NOT NULL CONSTRAINT [DF_Transactions_Remarks] DEFAULT N'';
             IF COL_LENGTH('Users', 'Email') IS NULL
@@ -113,6 +115,7 @@ public static class DatabaseSeeder
                     ON [Budgets] ([UserId], [CategoryId], [Year], [Month]);
             END;
             """);
+        }
 
         if (!await db.Users.AnyAsync())
         {

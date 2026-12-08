@@ -8,8 +8,24 @@ using SpendSmart.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+var databaseProvider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
+var connectionString = builder.Configuration.GetConnectionString("SpendSmart")
+    ?? throw new InvalidOperationException("ConnectionStrings:SpendSmart must be configured.");
 builder.Services.AddDbContext<SpendSmartDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("SpendSmart")));
+{
+    switch (databaseProvider)
+    {
+        case "Sqlite":
+            options.UseSqlite(connectionString);
+            break;
+        case "SqlServer":
+            options.UseSqlServer(connectionString);
+            break;
+        default:
+            throw new InvalidOperationException(
+                $"Unsupported DatabaseProvider '{databaseProvider}'. Use 'Sqlite' or 'SqlServer'.");
+    }
+});
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -36,8 +52,7 @@ using (var scope = app.Services.CreateScope())
     catch (SqlException ex)
     {
         throw new InvalidOperationException(
-            "SpendSmart could not connect to SQL Server. Install SQL Server Express/LocalDB, start the SQL Server service, or set ConnectionStrings__SpendSmart before running the app. " +
-            "Current default: (localdb)\\MSSQLLocalDB.", ex);
+            "SpendSmart could not connect to SQL Server. Start the SQL Server service and verify ConnectionStrings__SpendSmart.", ex);
     }
 }
 
