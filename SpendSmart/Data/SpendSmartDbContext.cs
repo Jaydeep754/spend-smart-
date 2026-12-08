@@ -17,9 +17,13 @@ public sealed class SpendSmartDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var utcNowDefault = Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
+            ? "CURRENT_TIMESTAMP"
+            : "GETUTCDATE()";
+
         modelBuilder.Entity<AppUser>().HasIndex(x => x.UserName).IsUnique();
         modelBuilder.Entity<AppUser>().HasIndex(x => x.Email).IsUnique().HasFilter("[Email] IS NOT NULL");
-        modelBuilder.Entity<AppUser>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<AppUser>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<AppUser>().Property(x => x.IsSuspended).HasDefaultValue(false);
 
         modelBuilder.Entity<Transaction>().Property(x => x.Amount).HasPrecision(18, 2);
@@ -43,7 +47,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<RecurringTransaction>()
             .HasIndex(x => new { x.UserId, x.IsActive, x.NextDueDate });
 
-        modelBuilder.Entity<Alert>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<Alert>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<Alert>().Property(x => x.IsRead).HasDefaultValue(false);
         modelBuilder.Entity<Alert>()
             .HasOne(x => x.User).WithMany()
@@ -54,7 +58,7 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<Alert>()
             .HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAt });
 
-        modelBuilder.Entity<SupportTicket>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<SupportTicket>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<SupportTicket>().Property(x => x.Status).HasDefaultValue("Open");
         modelBuilder.Entity<SupportTicket>()
             .HasOne(x => x.User).WithMany()
@@ -66,7 +70,7 @@ public sealed class SpendSmartDbContext : DbContext
             .HasIndex(x => new { x.UserId, x.Status, x.CreatedAt });
 
         modelBuilder.Entity<Budget>().Property(x => x.MonthlyLimit).HasPrecision(18, 2);
-        modelBuilder.Entity<Budget>().Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        modelBuilder.Entity<Budget>().Property(x => x.CreatedAt).HasDefaultValueSql(utcNowDefault);
         modelBuilder.Entity<Budget>().Property(x => x.EmailAlertSent).HasDefaultValue(false);
         modelBuilder.Entity<Budget>()
             .HasOne(x => x.User).WithMany()

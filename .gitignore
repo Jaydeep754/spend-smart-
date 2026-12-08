@@ -11,6 +11,9 @@ x86/
 bld/
 [Bb]in/
 [Oo]bj/
+*.db
+*.db-shm
+*.db-wal
 [Ll]og/
 [Ll]ogs/
 
