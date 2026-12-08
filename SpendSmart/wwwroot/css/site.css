@@ -94,6 +94,18 @@
     color: #f9fafb;
 }
 
+/* The open dropdown list keeps the browser's light background unless told otherwise, which made the
+   white option text invisible (categories looked missing). Give the list the dark colours too. */
+[data-theme="dark"] .form-select {
+    color-scheme: dark;
+}
+
+[data-theme="dark"] .form-select option,
+[data-theme="dark"] .form-select optgroup {
+    background-color: #1f2937;
+    color: #f9fafb;
+}
+
 [data-theme="dark"] .form-control:focus,
 [data-theme="dark"] .form-select:focus {
     background-color: #1f2937;

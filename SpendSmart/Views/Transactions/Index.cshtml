@@ -172,8 +172,10 @@
 
 @section Scripts { 
     <script>
-        const typeInput=document.querySelector('[name="Type"]');
         const categoryInput=document.getElementById('categoryName');
+        // Read the Type field of this form only: the quick-add box earlier on the page has its own hidden
+        // "Type" input, and picking that one up (it is empty) hid every category.
+        const typeInput=categoryInput.form.querySelector('select[name="Type"]');
         function filterCategories(){
             const type=typeInput.value;
             Array.from(categoryInput.options).forEach(option=>{
