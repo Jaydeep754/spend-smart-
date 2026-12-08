@@ -12,6 +12,8 @@ bld/
 [Bb]in/
 [Oo]bj/
 *.db
+# Shared database: committed on purpose so anyone who clones the repo gets all the data.
+!SpendSmart/spendsmart.db
 *.db-shm
 *.db-wal
 [Ll]og/

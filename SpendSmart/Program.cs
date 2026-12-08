@@ -18,7 +18,13 @@ builder.Services.AddDbContext<SpendSmartDbContext>(options =>
     switch (databaseProvider)
     {
         case "Sqlite":
-            options.UseSqlite(connectionString);
+            // A relative SQLite path is resolved against the project folder (not whatever folder the app was
+            // started from), so the shared spendsmart.db committed in SpendSmart/ is always the one opened.
+            var sqlite = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString);
+            if (!string.IsNullOrEmpty(sqlite.DataSource) && sqlite.DataSource != ":memory:"
+                && !Path.IsPathRooted(sqlite.DataSource))
+                sqlite.DataSource = Path.Combine(builder.Environment.ContentRootPath, sqlite.DataSource);
+            options.UseSqlite(sqlite.ToString());
             break;
         case "SqlServer":
             options.UseSqlServer(connectionString);
