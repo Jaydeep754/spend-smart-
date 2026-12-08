@@ -331,5 +331,18 @@ public sealed class SpendSmartDbContext : DbContext
         modelBuilder.Entity<SipModificationHistory>()
             .HasIndex(x => new { x.MutualFundSipId, x.ModificationDate }).IsDescending(false, true)
             .HasDatabaseName("IX_SipModificationHistories_MutualFundSipId");
+
+        // EF Core's SQLite provider cannot SUM, AVG, MIN or MAX decimal columns (SQL Server can), so on SQLite
+        // money is stored as REAL. Amounts have two decimal places and stay well inside double's exact range.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
+            {
+                if (property.ClrType == typeof(decimal))
+                    property.SetProviderClrType(typeof(double));
+                else if (property.ClrType == typeof(decimal?))
+                    property.SetProviderClrType(typeof(double?));
+            }
+        }
     }
 }
