@@ -1,0 +1,559 @@
+@* Client-side calculators for the investment forms and modals. Rendered by Investments/Index. *@
+
+<script>
+    function updateBuyAmount(qtyId, priceId, amountId, previewId) {
+        var qtyInput = document.getElementById(qtyId);
+        var priceInput = document.getElementById(priceId);
+        var amountInput = document.getElementById(amountId);
+        var preview = document.getElementById(previewId);
+
+        if (!qtyInput || !priceInput || !amountInput) return;
+
+        var qty = parseInt(qtyInput.value, 10) || 0;
+        var price = parseFloat(priceInput.value) || 0;
+        var total = Math.round(qty * price * 100) / 100;
+
+        amountInput.value = total.toFixed(2);
+        if (preview) {
+            preview.innerText = '₹ ' + price.toFixed(2) + ' × ' + qty + ' shares = ₹ ' + total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+    }
+
+    function recalcSellModal(stockSafeId, availableShares, avgPrice, remainingCost) {
+        var priceInput = document.getElementById('sellPrice-' + stockSafeId);
+        var qtyInput = document.getElementById('sellQty-' + stockSafeId);
+        var totalSaleText = document.getElementById('sellTotalSaleText-' + stockSafeId);
+        var costBasisText = document.getElementById('sellCostBasisText-' + stockSafeId);
+        var plText = document.getElementById('sellPlText-' + stockSafeId);
+        var plBadge = document.getElementById('sellPlBadge-' + stockSafeId);
+        var banner = document.getElementById('sellPlBanner-' + stockSafeId);
+        var remSharesText = document.getElementById('sellRemSharesText-' + stockSafeId);
+        var remCostText = document.getElementById('sellRemCostText-' + stockSafeId);
+
+        if (!priceInput || !qtyInput) return;
+
+        var price = parseFloat(priceInput.value) || 0;
+        var qty = parseInt(qtyInput.value, 10) || 0;
+
+        var totalSale = Math.round(price * qty * 100) / 100;
+        var costBasis = 0;
+        if (qty >= availableShares) {
+            costBasis = remainingCost;
+        } else {
+            costBasis = Math.round(avgPrice * qty * 100) / 100;
+            if (costBasis > remainingCost) costBasis = remainingCost;
+        }
+
+        var pl = Math.round((totalSale - costBasis) * 100) / 100;
+        var remShares = Math.max(0, availableShares - qty);
+        var remCost = Math.max(0, Math.round((remainingCost - costBasis) * 100) / 100);
+
+        if (totalSaleText) totalSaleText.innerText = '₹ ' + totalSale.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (costBasisText) costBasisText.innerText = '₹ ' + costBasis.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (remSharesText) remSharesText.innerText = remShares + ' shares';
+        if (remCostText) remCostText.innerText = '₹ ' + remCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        if (pl >= 0) {
+            if (plText) {
+                plText.innerText = '+₹ ' + pl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                plText.className = 'fs-6 text-success fw-bold';
+            }
+            if (plBadge) {
+                plBadge.innerText = 'Profit';
+                plBadge.className = 'badge bg-success';
+            }
+            if (banner) banner.className = 'alert alert-success p-3 mb-3 d-flex align-items-center justify-content-between';
+        } else {
+            if (plText) {
+                plText.innerText = '-₹ ' + Math.abs(pl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                plText.className = 'fs-6 text-danger fw-bold';
+            }
+            if (plBadge) {
+                plBadge.innerText = 'Loss';
+                plBadge.className = 'badge bg-danger';
+            }
+            if (banner) banner.className = 'alert alert-danger p-3 mb-3 d-flex align-items-center justify-content-between';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        // Initial auto-calculate for newStockModal if values exist
+        updateBuyAmount('newStockQty', 'newStockPrice', 'newStockAmount', 'newStockCalcPreview');
+
+        // Prevent double submit on forms
+        document.querySelectorAll('form').forEach(function (form) {
+            form.addEventListener('submit', function () {
+                var submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn && !submitBtn.disabled) {
+                    setTimeout(function () {
+                        submitBtn.disabled = true;
+                        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
+                    }, 50);
+                }
+            });
+        });
+    });
+
+    function recalcNewSipUnits() {
+        var amtInput = document.getElementById('newSipAmount');
+        var navInput = document.getElementById('newSipNav');
+        var preview = document.getElementById('newSipUnitsPreview');
+        var firstPayText = document.getElementById('firstPayAmountText');
+
+        var amt = parseFloat(amtInput?.value) || 0;
+        var nav = parseFloat(navInput?.value) || 0;
+
+        if (firstPayText) firstPayText.innerText = amt.toFixed(2);
+
+        if (preview) {
+            if (amt > 0 && nav > 0) {
+                var units = Math.round((amt / nav) * 10000) / 10000;
+                preview.innerText = units.toFixed(4) + ' units';
+            } else {
+                preview.innerText = '0.0000 units';
+            }
+        }
+    }
+
+    // ---- Backdated SIP: list every installment date between start date and today (mirrors the server schedule) ----
+    function sipDateIn(y, m, day) {
+        var dim = new Date(y, m + 1, 0).getDate();
+        return new Date(y, m, Math.min(day, dim));
+    }
+    function sipIso(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function newSipPastDates() {
+        var startVal = document.getElementById('newSipStartDate')?.value;
+        var day = parseInt(document.getElementById('newSipPaymentDay')?.value, 10);
+        if (!startVal || !(day >= 1 && day <= 31)) return [];
+        var p = startVal.split('-');
+        var start = new Date(+p[0], +p[1] - 1, +p[2]);
+        var now = new Date(); var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var d = sipDateIn(start.getFullYear(), start.getMonth(), day);
+        if (d < start) d = sipDateIn(start.getFullYear(), start.getMonth() + 1, day);
+        var dates = [];
+        while (d < today && dates.length < 130) {
+            dates.push(d);
+            d = sipDateIn(d.getFullYear(), d.getMonth() + 1, day);
+        }
+        return dates;
+    }
+    function renderNewSipPastRows() {
+        var box = document.getElementById('newSipPastBox');
+        var body = document.getElementById('newSipPastRows');
+        if (!box || !body) return;
+        // keep NAVs the user already typed when dates are re-rendered
+        var typed = {};
+        body.querySelectorAll('tr').forEach(function (tr) {
+            typed[tr.dataset.date] = tr.querySelector('.past-nav').value;
+        });
+        var dates = newSipPastDates();
+        var backdated = dates.length > 0;
+        box.classList.toggle('d-none', !backdated);
+        ['newSipInitialNavRow', 'newSipInitialUnitsCard', 'newSipPayNowBox'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.classList.toggle('d-none', backdated);
+            el.querySelectorAll('input,select').forEach(function (i) { i.disabled = backdated; });
+        });
+        body.innerHTML = '';
+        dates.forEach(function (d, i) {
+            var iso = sipIso(d);
+            var tr = document.createElement('tr');
+            tr.dataset.date = iso;
+            tr.innerHTML =
+                '<td>#' + (i + 1) + '</td>' +
+                '<td>' + d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) +
+                '<input type="hidden" name="PastInstallments[' + i + '].ScheduledDate" value="' + iso + '" /></td>' +
+                '<td><input class="form-control form-control-sm past-nav" type="number" step="0.0001" min="0.0001" ' +
+                'name="PastInstallments[' + i + '].ApplicableNAV" placeholder="NAV on this date" oninput="recalcNewSipPast()" /></td>' +
+                '<td class="text-end past-units text-muted">—</td>';
+            tr.querySelector('.past-nav').value = typed[iso] || '';
+            body.appendChild(tr);
+        });
+        document.getElementById('newSipPastCount').innerText = dates.length;
+        recalcNewSipPast();
+    }
+    function recalcNewSipPast() {
+        var amt = parseFloat(document.getElementById('newSipAmount')?.value) || 0;
+        var paid = 0, units = 0;
+        document.querySelectorAll('#newSipPastRows tr').forEach(function (tr) {
+            var nav = parseFloat(tr.querySelector('.past-nav').value) || 0;
+            var cell = tr.querySelector('.past-units');
+            if (nav > 0 && amt > 0) {
+                var u = Math.round((amt / nav) * 10000) / 10000;
+                cell.innerText = u.toFixed(4); cell.classList.remove('text-muted');
+                paid++; units += u;
+            } else {
+                cell.innerText = nav > 0 ? '—' : 'Due'; cell.classList.add('text-muted');
+            }
+        });
+        document.getElementById('newSipPastPaidCount').innerText = paid;
+        document.getElementById('newSipPastTotal').innerText = (paid * amt).toFixed(2);
+        document.getElementById('newSipPastUnits').innerText = units.toFixed(4);
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('newSipAmount')?.addEventListener('input', recalcNewSipPast);
+        renderNewSipPastRows();
+    });
+
+    function recalcPaySipUnits(sipSafeId, amount) {
+        var navInput = document.getElementById('paySipNav-' + sipSafeId);
+        var preview = document.getElementById('paySipUnitsPreview-' + sipSafeId);
+        var nav = parseFloat(navInput?.value) || 0;
+
+        if (preview) {
+            if (amount > 0 && nav > 0) {
+                var units = Math.round((amount / nav) * 10000) / 10000;
+                preview.innerText = units.toFixed(4) + ' units';
+            } else {
+                preview.innerText = '0.0000 units';
+            }
+        }
+    }
+
+    function toggleRedemptionType(sipSafeId, totalUnits, avgCost, remainingCost) {
+        var fullRadio = document.getElementById('redTypeFull-' + sipSafeId);
+        var partialBox = document.getElementById('partialOptionsBox-' + sipSafeId);
+
+        if (fullRadio && fullRadio.checked) {
+            if (partialBox) partialBox.classList.add('d-none');
+        } else {
+            if (partialBox) partialBox.classList.remove('d-none');
+        }
+        recalcRedemption(sipSafeId, totalUnits, avgCost, remainingCost);
+    }
+
+    function toggleRedeemBy(sipSafeId, totalUnits, avgCost, remainingCost) {
+        var byAmountRadio = document.getElementById('redByAmount-' + sipSafeId);
+        var unitsCol = document.getElementById('unitsToRedeemCol-' + sipSafeId);
+        var amountCol = document.getElementById('amountToRedeemCol-' + sipSafeId);
+
+        if (byAmountRadio && byAmountRadio.checked) {
+            if (unitsCol) unitsCol.classList.add('d-none');
+            if (amountCol) amountCol.classList.remove('d-none');
+        } else {
+            if (unitsCol) unitsCol.classList.remove('d-none');
+            if (amountCol) amountCol.classList.add('d-none');
+        }
+        recalcRedemption(sipSafeId, totalUnits, avgCost, remainingCost);
+    }
+
+    function recalcRedemption(sipSafeId, totalUnits, avgCost, remainingCost) {
+        var isFull = document.getElementById('redTypeFull-' + sipSafeId)?.checked;
+        var isByAmount = document.getElementById('redByAmount-' + sipSafeId)?.checked;
+        var navInput = document.getElementById('redNavInput-' + sipSafeId);
+        var unitsInput = document.getElementById('unitsToRedeemInput-' + sipSafeId);
+        var amountInput = document.getElementById('amountToRedeemInput-' + sipSafeId);
+
+        var nav = parseFloat(navInput?.value) || 0;
+        var unitsToRedeem = 0;
+        var grossProceeds = 0;
+        var costBasisSold = 0;
+
+        if (isFull) {
+            unitsToRedeem = totalUnits;
+            grossProceeds = Math.round(unitsToRedeem * nav * 100) / 100;
+            costBasisSold = remainingCost;
+        } else {
+            if (isByAmount) {
+                var amt = parseFloat(amountInput?.value) || 0;
+                if (nav > 0) {
+                    unitsToRedeem = Math.round((amt / nav) * 10000) / 10000;
+                }
+                grossProceeds = Math.round(unitsToRedeem * nav * 100) / 100;
+            } else {
+                unitsToRedeem = parseFloat(unitsInput?.value) || 0;
+                grossProceeds = Math.round(unitsToRedeem * nav * 100) / 100;
+            }
+            if (unitsToRedeem >= totalUnits) {
+                costBasisSold = remainingCost;
+            } else {
+                costBasisSold = Math.round(avgCost * unitsToRedeem * 100) / 100;
+                if (costBasisSold > remainingCost) costBasisSold = remainingCost;
+            }
+        }
+
+        var pl = Math.round((grossProceeds - costBasisSold) * 100) / 100;
+
+        var previewUnits = document.getElementById('previewUnitsRedeemed-' + sipSafeId);
+        var previewGross = document.getElementById('previewGrossProceeds-' + sipSafeId);
+        var previewCost = document.getElementById('previewCostBasis-' + sipSafeId);
+        var previewPl = document.getElementById('previewRealisedPl-' + sipSafeId);
+
+        if (previewUnits) previewUnits.innerText = unitsToRedeem.toFixed(4) + ' units';
+        if (previewGross) previewGross.innerText = '₹ ' + grossProceeds.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (previewCost) previewCost.innerText = '₹ ' + costBasisSold.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (previewPl) {
+            previewPl.innerText = (pl >= 0 ? '+' : '') + '₹ ' + pl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            previewPl.className = 'fs-6 fw-bold ' + (pl >= 0 ? 'text-success' : 'text-danger');
+        }
+    }
+
+    // =========================================================================
+    // FD & RD Live Calculation and Dynamic Form Handlers
+    // =========================================================================
+    function handleFdMethodChange(prefix) {
+        var methodEl = document.getElementById(prefix + 'Method');
+        var wrapperEl = document.getElementById(prefix + 'CompoundingWrapper');
+        if (!methodEl || !wrapperEl) return;
+
+        if (methodEl.value === 'Simple') {
+            wrapperEl.style.display = 'none';
+        } else {
+            wrapperEl.style.display = 'block';
+        }
+        recalcNewFdEstimate();
+    }
+
+    function recalcNewFdEstimate() {
+        var principal = parseFloat(document.getElementById('newFdPrincipal')?.value) || 0;
+        var rate = parseFloat(document.getElementById('newFdRate')?.value) || 0;
+        var openDateStr = document.getElementById('newFdOpeningDate')?.value;
+        var matDateStr = document.getElementById('newFdMaturityDate')?.value;
+        var method = document.getElementById('newFdMethod')?.value || 'Compound';
+        var compFreq = document.getElementById('newFdCompoundingFreq')?.value || 'Quarterly';
+        var payoutFreq = document.getElementById('newFdPayoutFreq')?.value || 'At maturity';
+
+        var pBadge = document.getElementById('newFdPreviewBadge');
+        var pPrincipal = document.getElementById('newFdPreviewPrincipal');
+        var pInterest = document.getElementById('newFdPreviewInterest');
+        var pMaturity = document.getElementById('newFdPreviewMaturity');
+        var pDesc = document.getElementById('newFdPreviewPayoutDesc');
+
+        if (!openDateStr || !matDateStr || principal <= 0 || rate < 0) {
+            if (pPrincipal) pPrincipal.innerText = '₹ ' + principal.toFixed(2);
+            if (pInterest) pInterest.innerText = '₹ 0.00';
+            if (pMaturity) pMaturity.innerText = '₹ ' + principal.toFixed(2);
+            return;
+        }
+
+        var d1 = new Date(openDateStr);
+        var d2 = new Date(matDateStr);
+        var days = Math.max(0, (d2 - d1) / (1000 * 60 * 60 * 24));
+        var t = days / 365.25;
+
+        var interest = 0;
+        var maturity = principal;
+
+        if (method === 'Simple') {
+            interest = principal * (rate / 100) * t;
+            maturity = principal + interest;
+            if (pBadge) pBadge.innerText = 'Simple Interest (' + payoutFreq + ')';
+            if (pDesc) pDesc.innerText = 'Simple interest calculated on ₹' + principal.toFixed(2) + ' over ' + Math.round(days) + ' days.';
+        } else {
+            var n = 4;
+            if (compFreq === 'Monthly') n = 12;
+            else if (compFreq === 'Quarterly') n = 4;
+            else if (compFreq === 'Half-Yearly') n = 2;
+            else if (compFreq === 'Annually') n = 1;
+
+            if (payoutFreq === 'At maturity') {
+                maturity = principal * Math.pow(1 + (rate / 100) / n, n * t);
+                interest = maturity - principal;
+                if (pBadge) pBadge.innerText = 'Compound · ' + compFreq;
+                if (pDesc) pDesc.innerText = 'Compounded ' + compFreq.toLowerCase() + ' and reinvested until contractual maturity.';
+            } else {
+                interest = principal * (rate / 100) * t;
+                maturity = principal + interest;
+                if (pBadge) pBadge.innerText = 'Periodic Payout (' + payoutFreq + ')';
+                if (pDesc) pDesc.innerText = 'Interest disbursed periodically; principal returned at maturity.';
+            }
+        }
+
+        interest = Math.max(0, Math.round(interest * 100) / 100);
+        maturity = Math.max(principal, Math.round(maturity * 100) / 100);
+
+        if (pPrincipal) pPrincipal.innerText = '₹ ' + principal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (pInterest) pInterest.innerText = '₹ ' + interest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (pMaturity) pMaturity.innerText = '₹ ' + maturity.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function recalcFdRedeemModal(fdId, principal, annualRate, openingDateStr, maturityDateStr, method, compFreq, payoutFreq, penaltyRate, interestPaidPreviously) {
+        var redeemDateStr = document.getElementById('fdRedeemDate-' + fdId)?.value;
+        var actualOverride = parseFloat(document.getElementById('fdActualSettlement-' + fdId)?.value);
+        var manualPenalty = parseFloat(document.getElementById('fdPenalty-' + fdId)?.value) || 0;
+        var manualTds = parseFloat(document.getElementById('fdTds-' + fdId)?.value) || 0;
+
+        var badgeEl = document.getElementById('fdPreviewStatusBadge-' + fdId);
+        var retPrincipalEl = document.getElementById('fdPreviewReturnedPrincipal-' + fdId);
+        var interestEl = document.getElementById('fdPreviewInterest-' + fdId);
+        var netSettlementEl = document.getElementById('fdPreviewNetSettlement-' + fdId);
+
+        if (!redeemDateStr) return;
+
+        var dOpen = new Date(openingDateStr);
+        var dMat = new Date(maturityDateStr);
+        var dRedeem = new Date(redeemDateStr);
+
+        var isPremature = dRedeem < dMat;
+        if (badgeEl) {
+            badgeEl.innerText = isPremature ? 'Premature Redemption' : 'Full Maturity Settlement';
+            badgeEl.className = 'badge border ' + (isPremature ? 'bg-warning text-dark' : 'bg-success text-white');
+        }
+
+        if (!isNaN(actualOverride) && actualOverride > 0) {
+            var interestPart = Math.max(0, actualOverride - principal);
+            if (retPrincipalEl) retPrincipalEl.innerText = '₹ ' + Math.min(principal, actualOverride).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (interestEl) interestEl.innerText = '₹ ' + interestPart.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (netSettlementEl) netSettlementEl.innerText = '₹ ' + actualOverride.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return;
+        }
+
+        var effectiveRate = annualRate;
+        if (isPremature && penaltyRate > 0) {
+            effectiveRate = Math.max(0, annualRate - penaltyRate);
+        }
+
+        var holdingDays = Math.max(0, (dRedeem - dOpen) / (1000 * 60 * 60 * 24));
+        var t = holdingDays / 365.25;
+
+        var grossInterest = 0;
+        if (method === 'Simple') {
+            grossInterest = principal * (effectiveRate / 100) * t;
+        } else {
+            var n = 4;
+            if (compFreq === 'Monthly') n = 12;
+            else if (compFreq === 'Quarterly') n = 4;
+            else if (compFreq === 'Half-Yearly') n = 2;
+            else if (compFreq === 'Annually') n = 1;
+
+            if (payoutFreq === 'At maturity') {
+                grossInterest = principal * (Math.pow(1 + (effectiveRate / 100) / n, n * t) - 1);
+            } else {
+                grossInterest = principal * (effectiveRate / 100) * t;
+            }
+        }
+
+        var interestEarned = Math.max(0, grossInterest - (interestPaidPreviously || 0));
+        var netSettlement = principal + interestEarned - manualPenalty - manualTds;
+        netSettlement = Math.max(0, Math.round(netSettlement * 100) / 100);
+        interestEarned = Math.max(0, Math.round(interestEarned * 100) / 100);
+
+        if (retPrincipalEl) retPrincipalEl.innerText = '₹ ' + principal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (interestEl) interestEl.innerText = '₹ ' + interestEarned.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (netSettlementEl) netSettlementEl.innerText = '₹ ' + netSettlement.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function handleRdMethodChange(prefix) {
+        var methodEl = document.getElementById(prefix + 'Method');
+        var wrapperEl = document.getElementById(prefix + 'CompoundingWrapper');
+        if (!methodEl || !wrapperEl) return;
+
+        if (methodEl.value === 'Simple') {
+            wrapperEl.style.display = 'none';
+        } else {
+            wrapperEl.style.display = 'block';
+        }
+        recalcNewRdEstimate();
+    }
+
+    function recalcNewRdEstimate() {
+        var monthlyAmt = parseFloat(document.getElementById('newRdAmount')?.value) || 0;
+        var rate = parseFloat(document.getElementById('newRdRate')?.value) || 0;
+        var tenureMonths = parseInt(document.getElementById('newRdTenure')?.value, 10) || 0;
+        var method = document.getElementById('newRdMethod')?.value || 'Compound';
+        var compFreq = document.getElementById('newRdCompoundingFreq')?.value || 'Quarterly';
+
+        var pPrincipal = document.getElementById('newRdPreviewPrincipal');
+        var pInterest = document.getElementById('newRdPreviewInterest');
+        var pMaturity = document.getElementById('newRdPreviewMaturity');
+        var pDesc = document.getElementById('newRdPreviewDateDesc');
+
+        var totalPrincipal = monthlyAmt * tenureMonths;
+
+        if (monthlyAmt <= 0 || tenureMonths <= 0 || rate < 0) {
+            if (pPrincipal) pPrincipal.innerText = '₹ ' + totalPrincipal.toFixed(2);
+            if (pInterest) pInterest.innerText = '₹ 0.00';
+            if (pMaturity) pMaturity.innerText = '₹ ' + totalPrincipal.toFixed(2);
+            return;
+        }
+
+        var maturity = 0;
+        var interest = 0;
+
+        if (method === 'Simple') {
+            interest = monthlyAmt * (rate / 100) * ((tenureMonths * (tenureMonths + 1)) / 24);
+            maturity = totalPrincipal + interest;
+        } else {
+            var n = 4;
+            if (compFreq === 'Monthly') n = 12;
+            else if (compFreq === 'Quarterly') n = 4;
+            else if (compFreq === 'Half-Yearly') n = 2;
+            else if (compFreq === 'Annually') n = 1;
+
+            var sum = 0;
+            for (var m = 1; m <= tenureMonths; m++) {
+                var t = (tenureMonths - m + 1) / 12;
+                sum += monthlyAmt * Math.pow(1 + (rate / 100) / n, n * t);
+            }
+            maturity = sum;
+            interest = maturity - totalPrincipal;
+        }
+
+        interest = Math.max(0, Math.round(interest * 100) / 100);
+        maturity = Math.max(totalPrincipal, Math.round(maturity * 100) / 100);
+
+        if (pPrincipal) pPrincipal.innerText = '₹ ' + totalPrincipal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (pInterest) pInterest.innerText = '₹ ' + interest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (pMaturity) pMaturity.innerText = '₹ ' + maturity.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (pDesc) pDesc.innerText = 'Full contractual maturity over ' + tenureMonths + ' monthly installments.';
+    }
+
+    function recalcRdClosureModal(rdId, principalDeposited, paidCount, totalExpected, annualRate, openingDateStr, maturityDateStr, penaltyRate, interestPaidPreviously) {
+        var closureDateStr = document.getElementById('rdClosureDate-' + rdId)?.value;
+        var actualOverride = parseFloat(document.getElementById('rdActualSettlement-' + rdId)?.value);
+        var manualPenalty = parseFloat(document.getElementById('rdPenalty-' + rdId)?.value) || 0;
+        var manualTds = parseFloat(document.getElementById('rdTds-' + rdId)?.value) || 0;
+
+        var retPrincipalEl = document.getElementById('rdPreviewReturnedPrincipal-' + rdId);
+        var interestEl = document.getElementById('rdPreviewInterest-' + rdId);
+        var netSettlementEl = document.getElementById('rdPreviewNetSettlement-' + rdId);
+
+        if (!closureDateStr) return;
+
+        if (!isNaN(actualOverride) && actualOverride > 0) {
+            var interestPart = Math.max(0, actualOverride - principalDeposited);
+            if (retPrincipalEl) retPrincipalEl.innerText = '₹ ' + Math.min(principalDeposited, actualOverride).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (interestEl) interestEl.innerText = '₹ ' + interestPart.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (netSettlementEl) netSettlementEl.innerText = '₹ ' + actualOverride.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return;
+        }
+
+        var effectiveRate = Math.max(0, annualRate - (penaltyRate || 0));
+        var dOpen = new Date(openingDateStr);
+        var dClose = new Date(closureDateStr);
+        var totalDays = Math.max(1, (dClose - dOpen) / (1000 * 60 * 60 * 24));
+        var avgHoldingYears = (totalDays / 2) / 365.25;
+
+        var interestEarned = principalDeposited * (effectiveRate / 100) * avgHoldingYears;
+        interestEarned = Math.max(0, interestEarned - (interestPaidPreviously || 0));
+        var netSettlement = principalDeposited + interestEarned - manualPenalty - manualTds;
+
+        interestEarned = Math.max(0, Math.round(interestEarned * 100) / 100);
+        netSettlement = Math.max(0, Math.round(netSettlement * 100) / 100);
+
+        if (retPrincipalEl) retPrincipalEl.innerText = '₹ ' + principalDeposited.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (interestEl) interestEl.innerText = '₹ ' + interestEarned.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (netSettlementEl) netSettlementEl.innerText = '₹ ' + netSettlement.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // Modal shown event listeners to initialize previews
+    var newFdModalEl = document.getElementById('newFDModal');
+    if (newFdModalEl) {
+        newFdModalEl.addEventListener('shown.bs.modal', function () {
+            handleFdMethodChange('newFd');
+            recalcNewFdEstimate();
+        });
+    }
+
+    var newRdModalEl = document.getElementById('newRDModal');
+    if (newRdModalEl) {
+        newRdModalEl.addEventListener('shown.bs.modal', function () {
+            handleRdMethodChange('newRd');
+            recalcNewRdEstimate();
+        });
+    }
+
+</script>

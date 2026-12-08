@@ -5,9 +5,9 @@
 
     var statusBadge = Model.Status switch
     {
-        "Resolved" => "bg-success text-white",
-        "Closed" => "bg-secondary text-white",
-        "In Progress" => "bg-info text-dark",
+        TicketStatuses.Resolved => "bg-success text-white",
+        TicketStatuses.Closed => "bg-secondary text-white",
+        TicketStatuses.InProgress => "bg-info text-dark",
         _ => "bg-warning text-dark"
     };
 
@@ -82,7 +82,7 @@
                 <span class="badge @statusBadge">@Model.Status</span>
             </div>
 
-            @if (Model.Status is "Resolved" or "Closed")
+            @if (Model.Status is TicketStatuses.Resolved or TicketStatuses.Closed)
             {
                 <div class="p-3 bg-success-subtle border border-success-subtle rounded mb-3">
                     <div class="d-flex align-items-center gap-2 text-success fw-bold mb-1">
@@ -133,10 +133,10 @@
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Resolution Status <span class="text-danger">*</span></label>
                             <select name="Status" class="form-select">
-                                <option value="Open" selected="@(Model.Status == "Open")">Open - Needs investigation</option>
-                                <option value="In Progress" selected="@(Model.Status == "In Progress")">In Progress - Currently working</option>
-                                <option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved - Solution implemented</option>
-                                <option value="Closed" selected="@(Model.Status == "Closed")">Closed - Archived / Done</option>
+                                <option value="Open" selected="@(Model.Status == TicketStatuses.Open)">Open - Needs investigation</option>
+                                <option value="In Progress" selected="@(Model.Status == TicketStatuses.InProgress)">In Progress - Currently working</option>
+                                <option value="Resolved" selected="@(Model.Status == TicketStatuses.Resolved)">Resolved - Solution implemented</option>
+                                <option value="Closed" selected="@(Model.Status == TicketStatuses.Closed)">Closed - Archived / Done</option>
                             </select>
                         </div>
 

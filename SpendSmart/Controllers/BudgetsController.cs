@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SpendSmart.Data;
 using SpendSmart.Models;
 using SpendSmart.Services;
+using SpendSmart.Infrastructure;
 
 namespace SpendSmart.Controllers;
 
@@ -44,7 +45,7 @@ public class BudgetsController : Controller
             });
         }
 
-        var userId = GetCurrentUserId();
+        var userId = (User.GetUserId() ?? 0);
 
         // 1. Fetch user's budgets for the current month from SQL Server
         var userBudgets = await _db.Budgets
@@ -109,7 +110,7 @@ public class BudgetsController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var userId = GetCurrentUserId();
+        var userId = (User.GetUserId() ?? 0);
         var now = DateTime.Today;
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
         var endOfMonth = startOfMonth.AddMonths(1);
@@ -123,9 +124,14 @@ public class BudgetsController : Controller
         var budget = await _db.Budgets
             .FirstOrDefaultAsync(b => b.UserId == userId && b.CategoryId == categoryId && b.Year == now.Year && b.Month == now.Month);
 
+        // Was this budget already over 90% before this save? Then an alert was raised earlier.
+        var wasAlreadyOverThreshold = budget is not null && existingSpent >= 0.90m * budget.MonthlyLimit;
+
         if (budget is not null)
         {
             budget.MonthlyLimit = limit;
+            // Limit raised back above the threshold: allow a fresh email next time spending crosses 90%.
+            if (existingSpent < 0.90m * limit) budget.EmailAlertSent = false;
         }
         else
         {
@@ -149,13 +155,16 @@ public class BudgetsController : Controller
         {
             TempData["Warning"] = $"Budget Alert: You have already spent {percent:F0}% of your ₹{limit:N0} limit (₹{existingSpent:N0} / ₹{limit:N0}) for '{category.Name}' this month!";
 
-            _db.Alerts.Add(new Alert
+            if (!wasAlreadyOverThreshold)
             {
-                UserId = userId,
-                Type = "BudgetAlert",
-                Title = $"Budget Alert: {category.Name} reached {percent:F0}%",
-                Message = $"You have used {percent:F0}% of your monthly limit of ₹{limit:N0} for '{category.Name}'. Current spent: ₹{existingSpent:N0}."
-            });
+                _db.Alerts.Add(new Alert
+                {
+                    UserId = userId,
+                    Type = "BudgetAlert",
+                    Title = $"Budget Alert: {category.Name} reached {percent:F0}%",
+                    Message = $"You have used {percent:F0}% of your monthly limit of ₹{limit:N0} for '{category.Name}'. Current spent: ₹{existingSpent:N0}."
+                });
+            }
 
             if (!budget.EmailAlertSent)
             {
@@ -182,7 +191,7 @@ public class BudgetsController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var userId = GetCurrentUserId();
+        var userId = (User.GetUserId() ?? 0);
         var budget = await _db.Budgets.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
         if (budget is not null)
         {
@@ -214,9 +223,4 @@ public class BudgetsController : Controller
         }
     }
 
-    private int GetCurrentUserId()
-    {
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier);
-        return claim != null && int.TryParse(claim.Value, out var id) ? id : 0;
-    }
 }

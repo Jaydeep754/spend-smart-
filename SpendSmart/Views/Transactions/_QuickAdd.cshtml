@@ -1,0 +1,149 @@
+@* One-line quick add. Parses the text via /QuickAdd/Parse (preview only) and submits the
+   parsed fields to Transactions/Create, so all normal validation and balance checks apply. *@
+<section class="demo-panel quick-add mb-3" aria-labelledby="quickAddTitle">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h3 id="quickAddTitle" class="m-0"><i class="bi bi-lightning-charge-fill text-warning"></i> Quick add</h3>
+        <small class="muted">Type one line, press <kbd>Enter</kbd></small>
+    </div>
+
+    <form id="quickAddForm" asp-controller="Transactions" asp-action="Create" method="post" autocomplete="off">
+        <div class="input-group input-group-lg">
+            <input id="quickAddInput" class="form-control" type="text" maxlength="300"
+                   placeholder="250 food lunch  ·  +5000 salary  ·  120 uber yesterday @@cash"
+                   aria-describedby="quickAddPreview" />
+            <button id="quickAddSave" class="btn btn-primary" type="submit" disabled>
+                <i class="bi bi-check2"></i><span class="d-none d-sm-inline"> Save</span>
+            </button>
+        </div>
+
+        @* Filled from the parse result right before submit *@
+        <input type="hidden" name="Amount" id="qaAmount" />
+        <input type="hidden" name="Type" id="qaType" />
+        <input type="hidden" name="CategoryName" id="qaCategory" />
+        <input type="hidden" name="SelectedAccountChoice" id="qaAccount" />
+        <input type="hidden" name="TransactionDate" id="qaDate" />
+        <input type="hidden" name="Description" id="qaTitle" />
+        <input type="hidden" name="Remarks" value="" />
+    </form>
+
+    <div id="quickAddPreview" class="quick-add-preview" aria-live="polite"></div>
+
+    <div class="quick-add-examples">
+        <span class="muted small me-1">Try:</span>
+        <button type="button" class="btn btn-sm btn-light border" data-example="40 chai">40 chai</button>
+        <button type="button" class="btn btn-sm btn-light border" data-example="150 uber college">150 uber college</button>
+        <button type="button" class="btn btn-sm btn-light border" data-example="+3000 pocket money">+3000 pocket money</button>
+        <button type="button" class="btn btn-sm btn-light border" data-example="499 recharge yesterday">499 recharge yesterday</button>
+        <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#quickAddHelp" aria-expanded="false">
+            <i class="bi bi-question-circle"></i> How it works
+        </button>
+    </div>
+
+    <div id="quickAddHelp" class="collapse">
+        <ul class="small muted mt-2 mb-0 ps-3">
+            <li><strong>Amount</strong> first: <code>250</code>, <code>1.5k</code>. Start with <code>+</code> for income: <code>+5000 salary</code>.</li>
+            <li><strong>Category</strong> from everyday words: food, chai, uber, petrol, rent, recharge, books, movie, gym… or force one with <code>#shopping</code>.</li>
+            <li><strong>Account</strong> with <code>@@</code>: <code>@@cash</code>, <code>@@bob</code>. Otherwise the account you used last.</li>
+            <li><strong>Date</strong>: <code>yesterday</code>, <code>mon</code>…<code>sun</code>, <code>3/12</code>, <code>3-12-2026</code>. Otherwise today.</li>
+            <li>Remaining words become the <strong>title</strong>.</li>
+        </ul>
+    </div>
+</section>
+
+<style>
+    .quick-add-preview { min-height: 2.25rem; margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    /* Translucent chips + inherited text colour work on both the light and the dark theme. */
+    .quick-add-preview .qa-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: 999px; font-size: .85rem; color: inherit; background: rgba(127,127,127,.14); border: 1px solid rgba(127,127,127,.28); }
+    .quick-add-preview .qa-amount-expense { color: #dc2626; font-weight: 700; }
+    .quick-add-preview .qa-amount-income { color: #16a34a; font-weight: 700; }
+    .quick-add-preview .qa-guess { border-style: dashed; }
+    .quick-add-preview .qa-error { color: #b91c1c; font-size: .875rem; }
+    [data-theme="dark"] .quick-add-preview .qa-amount-expense { color: #f87171; }
+    [data-theme="dark"] .quick-add-preview .qa-amount-income { color: #4ade80; }
+    [data-theme="dark"] .quick-add-preview .qa-error { color: #fca5a5; }
+    .quick-add-examples { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .4rem; }
+</style>
+
+<script>
+(function () {
+    const input = document.getElementById('quickAddInput');
+    const form = document.getElementById('quickAddForm');
+    const save = document.getElementById('quickAddSave');
+    const preview = document.getElementById('quickAddPreview');
+    const parseUrl = '@Url.Action("Parse", "QuickAdd")';
+    let latest = null, seq = 0, timer = null, controller = null;
+
+    function chip(text, cls, icon) {
+        const el = document.createElement('span');
+        el.className = 'qa-chip ' + (cls || '');
+        if (icon) { const i = document.createElement('i'); i.className = 'bi ' + icon; el.appendChild(i); }
+        el.appendChild(document.createTextNode(text)); // textContent only: no HTML injection
+        return el;
+    }
+
+    function render(r) {
+        preview.replaceChildren();
+        if (!r) return;
+        if (r.amount > 0) {
+            const income = r.type === 'Income';
+            const amt = (income ? '+ ' : '- ') + '₹' + Number(r.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+            preview.appendChild(chip(amt, income ? 'qa-amount-income' : 'qa-amount-expense'));
+            if (r.categoryName) preview.appendChild(chip(r.categoryName + (r.categoryGuessed ? '?' : ''), r.categoryGuessed ? 'qa-guess' : '', 'bi-tag'));
+            if (r.accountName) preview.appendChild(chip(r.accountName, '', 'bi-bank'));
+            preview.appendChild(chip(r.dateLabel, '', 'bi-calendar3'));
+            if (r.title) preview.appendChild(chip('"' + r.title + '"', '', 'bi-pencil'));
+        }
+        (r.errors || []).forEach(e => { const s = document.createElement('span'); s.className = 'qa-error'; s.textContent = e; preview.appendChild(s); });
+        save.disabled = !r.valid;
+    }
+
+    async function parse() {
+        const text = input.value.trim();
+        const mySeq = ++seq;
+        if (!text) { latest = null; render(null); save.disabled = true; return null; }
+        if (controller) controller.abort();
+        controller = new AbortController();
+        try {
+            const res = await fetch(parseUrl + '?text=' + encodeURIComponent(text), { signal: controller.signal, headers: { 'Accept': 'application/json' } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const r = await res.json();
+            if (mySeq !== seq) return latest;   // a newer keystroke is already being parsed
+            latest = r; render(r); return r;
+        } catch (e) {
+            if (e.name === 'AbortError') return null;
+            render({ errors: ['Could not read that line. Please try again.'], valid: false });
+            return null;
+        }
+    }
+
+    input.addEventListener('input', () => {
+        save.disabled = true;
+        clearTimeout(timer);
+        timer = setTimeout(parse, 200);
+    });
+
+    form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        clearTimeout(timer);
+        const r = await parse();               // always parse the final text before saving
+        if (!r || !r.valid) return;
+        document.getElementById('qaAmount').value = r.amount;
+        document.getElementById('qaType').value = r.type;
+        document.getElementById('qaCategory').value = r.categoryName;
+        document.getElementById('qaAccount').value = 'ACC:' + r.accountId;
+        document.getElementById('qaDate').value = r.date;
+        document.getElementById('qaTitle').value = r.title;
+        save.disabled = true;
+        form.submit();
+    });
+
+    document.querySelectorAll('[data-example]').forEach(btn => btn.addEventListener('click', () => {
+        input.value = btn.dataset.example;
+        input.focus();
+        parse();
+    }));
+
+    // Ready to type straight away on desktop (not on phones, where it would pop up the keyboard).
+    if (window.matchMedia('(min-width: 768px)').matches) input.focus();
+})();
+</script>

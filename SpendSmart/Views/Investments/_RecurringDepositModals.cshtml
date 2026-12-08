@@ -1,0 +1,198 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@* Per-RD close / edit / delete modals. Rendered by Investments/Index. *@
+
+    <!-- Modals: Edit & Delete for Recurring Deposits -->
+    @foreach (var rd in Model.RecurringDeposits)
+    {
+        <!-- Edit RD Modal -->
+                <!-- Dedicated Close RD Early Modal -->
+        <div class="modal fade" id="closeRDEarlyModal-@rd.Id" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <form asp-controller="RecurringDeposits" asp-action="CloseRDEarly" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Id" value="@rd.Id" />
+                        <div class="modal-header bg-warning text-dark">
+                            <h5 class="modal-title fw-bold"><i class="bi bi-x-circle me-2"></i>Close Recurring Deposit Early: @rd.Name</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="card bg-light border p-3 mb-3">
+                                <div class="row g-2">
+                                    <div class="col-6 col-md-3">
+                                        <small class="text-muted d-block">Principal Deposited</small>
+                                        <strong class="fs-6 text-primary">₹ @rd.TotalPrincipalPaid.ToString("N2")</strong>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <small class="text-muted d-block">Paid Installments</small>
+                                        <strong class="fs-6">@rd.PaidInstallmentsCount / @rd.TotalExpectedInstallments</strong>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <small class="text-muted d-block">Contractual Maturity</small>
+                                        <strong class="fs-6">@rd.MaturityDate.ToString("dd MMM yyyy")</strong>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <small class="text-muted d-block">Annual Interest Rate</small>
+                                        <strong class="fs-6 text-info">@rd.AnnualInterestRate% p.a.</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="alert alert-warning py-2 mb-3">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i> <strong>Premature Closure Policy:</strong> Unpaid future installments will NOT be counted as principal and will not earn interest. Only installments actually paid up to closure date earn pro-rata interest minus applicable penalty. All remaining scheduled installments will be cancelled.
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Actual Closure Date <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="date" name="ActualClosureDate" id="rdClosureDate-@rd.Id" value="@DateTime.Today.ToString("yyyy-MM-dd")" min="@rd.OpeningDate.ToString("yyyy-MM-dd")" onchange="recalcRdClosureModal(@rd.Id, @rd.TotalPrincipalPaid, @rd.PaidInstallmentsCount, @rd.TotalExpectedInstallments, @(rd.AnnualInterestRate ?? 0), '@rd.OpeningDate.ToString("yyyy-MM-dd")', '@rd.MaturityDate.ToString("yyyy-MM-dd")', @(rd.PrematurePenaltyRate ?? 1.0m), @rd.InterestPaidPreviously)" required />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Credit Proceeds To Account <span class="text-danger">*</span></label>
+                                    <select class="form-select" name="ReceivingCashAccountId" required>
+                                        @foreach (var acc in Model.AvailableAccounts)
+                                        {
+                                            <option value="@acc.Id" selected="@(acc.Id == rd.CashAccountId)">@acc.Name (@acc.AccountType)</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Bank-Confirmed Settlement Amount (₹)</label>
+                                    <input class="form-control" type="number" step="0.01" min="0" name="ActualSettlementAmount" id="rdActualSettlement-@rd.Id" placeholder="Optional manual override" oninput="recalcRdClosureModal(@rd.Id, @rd.TotalPrincipalPaid, @rd.PaidInstallmentsCount, @rd.TotalExpectedInstallments, @(rd.AnnualInterestRate ?? 0), '@rd.OpeningDate.ToString("yyyy-MM-dd")', '@rd.MaturityDate.ToString("yyyy-MM-dd")', @(rd.PrematurePenaltyRate ?? 1.0m), @rd.InterestPaidPreviously)" />
+                                    <small class="text-muted">Enter if bank gave exact closure amount.</small>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Premature Penalty Deducted (₹)</label>
+                                    <input class="form-control" type="number" step="0.01" min="0" name="ManualPenalty" id="rdPenalty-@rd.Id" placeholder="e.g. 0.00" oninput="recalcRdClosureModal(@rd.Id, @rd.TotalPrincipalPaid, @rd.PaidInstallmentsCount, @rd.TotalExpectedInstallments, @(rd.AnnualInterestRate ?? 0), '@rd.OpeningDate.ToString("yyyy-MM-dd")', '@rd.MaturityDate.ToString("yyyy-MM-dd")', @(rd.PrematurePenaltyRate ?? 1.0m), @rd.InterestPaidPreviously)" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Tax / TDS Deducted (₹)</label>
+                                    <input class="form-control" type="number" step="0.01" min="0" name="ManualTds" id="rdTds-@rd.Id" placeholder="e.g. 0.00" oninput="recalcRdClosureModal(@rd.Id, @rd.TotalPrincipalPaid, @rd.PaidInstallmentsCount, @rd.TotalExpectedInstallments, @(rd.AnnualInterestRate ?? 0), '@rd.OpeningDate.ToString("yyyy-MM-dd")', '@rd.MaturityDate.ToString("yyyy-MM-dd")', @(rd.PrematurePenaltyRate ?? 1.0m), @rd.InterestPaidPreviously)" />
+                                </div>
+                            </div>
+
+                            <!-- Live RD Early Settlement Preview Box -->
+                            <div class="card bg-warning-subtle border-warning p-3 mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold text-dark"><i class="bi bi-wallet2 me-1"></i> Net RD Settlement Credit Preview</span>
+                                    <span class="badge bg-light text-dark border">Early Closure</span>
+                                </div>
+                                <div class="row g-2 text-center mt-1">
+                                    <div class="col-4 border-end">
+                                        <small class="text-muted d-block">Principal Deposited</small>
+                                        <strong class="fs-6" id="rdPreviewReturnedPrincipal-@rd.Id">₹ @rd.TotalPrincipalPaid.ToString("N2")</strong>
+                                    </div>
+                                    <div class="col-4 border-end">
+                                        <small class="text-muted d-block">Interest Earned</small>
+                                        <strong class="fs-6 text-success" id="rdPreviewInterest-@rd.Id">₹ 0.00</strong>
+                                    </div>
+                                    <div class="col-4">
+                                        <small class="text-muted d-block">Net Cash Credited</small>
+                                        <strong class="fs-5 text-dark" id="rdPreviewNetSettlement-@rd.Id">₹ @rd.TotalPrincipalPaid.ToString("N2")</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Closure Remarks / Reference #</label>
+                                <textarea class="form-control" name="Notes" rows="2" placeholder="Bank closure advice #, reason, etc."></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-warning"><i class="bi bi-check2-circle me-1"></i> Confirm Early Closure & Credit Account</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+<div class="modal fade" id="editRDModal-@rd.Id" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form asp-controller="RecurringDeposits" asp-action="EditRD" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Id" value="@rd.Id" />
+                        <div class="modal-header">
+                            <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Recurring Deposit</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Bank / Institution <span class="text-danger">*</span></label>
+                                <input class="form-control" name="InstitutionName" value="@rd.InstitutionName" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">RD Name / Reference <span class="text-danger">*</span></label>
+                                <input class="form-control" name="Name" value="@rd.Name" required />
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Monthly Installment (₹) <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" step="0.01" min="0.01" name="MonthlyInstallmentAmount" value="@rd.MonthlyInstallmentAmount" required />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Installment Day (1-31) <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" min="1" max="31" name="InstallmentDay" value="@rd.InstallmentDay" required />
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Interest Rate (% p.a.)</label>
+                                <input class="form-control" type="number" step="0.01" min="0" max="100" name="AnnualInterestRate" value="@rd.AnnualInterestRate" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Deduction Account <span class="text-danger">*</span></label>
+                                <select class="form-select" name="CashAccountId" required>
+                                    @foreach (var acc in Model.AvailableAccounts)
+                                    {
+                                        <option value="@acc.Id" selected="@(acc.Id == rd.CashAccountId)">@acc.Name (@acc.AccountType)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Notes</label>
+                                <input class="form-control" name="Notes" value="@rd.Notes" maxlength="1000" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Save Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delete RD Modal -->
+        <div class="modal fade" id="deleteRDModal-@rd.Id" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-body p-4 text-center">
+                        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 60px; height: 60px;">
+                            <i class="bi bi-trash3-fill fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Delete Recurring Deposit?</h5>
+                        <p class="text-secondary small mb-3">
+                            Are you sure you want to delete <strong>@rd.Name</strong>?
+                        </p>
+                        <div class="alert alert-warning text-start small mb-4 p-2 px-3 rounded">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            All unpaid scheduled installments and the linked recurring bill will be cancelled. If any installments were already paid (₹@rd.TotalPrincipalPaid.ToString("N2")), they will be refunded to your <strong>@(rd.CashAccount?.Name ?? "Cash Account")</strong>.
+                        </div>
+                        <div class="d-flex justify-content-center gap-2">
+                            <button type="button" class="btn btn-light px-3" data-bs-dismiss="modal">Keep RD</button>
+                            <form asp-controller="RecurringDeposits" asp-action="DeleteRD" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@rd.Id" />
+                                <button type="submit" class="btn btn-danger px-3">
+                                    <i class="bi bi-trash-fill"></i> Delete RD
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }

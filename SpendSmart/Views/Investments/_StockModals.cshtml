@@ -1,0 +1,396 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@* Per-stock valuation / sell / buy-more / history / delete modals. Rendered by Investments/Index. *@
+
+    <!-- Modals: Valuation, Buy More, Sell, History & Delete for Stocks -->
+    @foreach (var s in Model.Stocks)
+    {
+        var stockSafeId = System.Text.RegularExpressions.Regex.Replace(s.StockName, @"[^a-zA-Z0-9_]", "_");
+
+        @if (s.StockInvestmentId > 0)
+        {
+            <!-- 1. Valuation Modal -->
+            <div class="modal fade text-start" id="valuationModal-@stockSafeId" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-sm">
+                    <div class="modal-content">
+                        <form asp-controller="StockInvestments" asp-action="UpdateStockValuation" method="post">
+                            @Html.AntiForgeryToken()
+                            <div class="modal-header">
+                                <h6 class="modal-title fw-bold">Update Valuation: @s.StockName</h6>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <input type="hidden" name="StockId" value="@s.StockInvestmentId" />
+                                <div class="mb-2">
+                                    <small class="text-muted">Remaining Cost Basis:</small>
+                                    <div class="fw-bold">₹ @s.RemainingCostBasis.ToString("N2")</div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold">Current Market Value (₹) <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" step="0.01" min="0" name="EstimatedValue"
+                                           value="@(s.LatestEstimatedValue ?? s.RemainingCostBasis)" required />
+                                    <small class="text-muted">Enter latest estimated total value of your @s.StockName holdings.</small>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-sm btn-primary">Save Valuation</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Sell Stock Modal -->
+            <div class="modal fade" id="sellStockModal-@stockSafeId" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <form asp-controller="StockInvestments" asp-action="SellStock" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="ClientRequestId" value="@Guid.NewGuid().ToString()" />
+                            <input type="hidden" name="StockInvestmentId" value="@s.StockInvestmentId" />
+                            <input type="hidden" name="StockName" value="@s.StockName" />
+                            <input type="hidden" name="Symbol" value="@s.Symbol" />
+                            <div class="modal-header bg-light">
+                                <h5 class="modal-title fw-bold"><i class="bi bi-cash-coin text-success me-2"></i>Sell Stock: @s.StockName</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <!-- Read-only Owned Holdings Details -->
+                                <div class="card bg-light border-0 p-3 mb-3">
+                                    <div class="row g-2 text-start">
+                                        <div class="col-6">
+                                            <span class="text-muted small d-block">Stock Name:</span>
+                                            <strong>@s.StockName @(string.IsNullOrEmpty(s.Symbol) ? "" : $"({s.Symbol})")</strong>
+                                        </div>
+                                        <div class="col-6 text-end">
+                                            <span class="text-muted small d-block">Available Shares:</span>
+                                            <strong class="text-success fs-6">@s.RemainingQuantity shares</strong>
+                                        </div>
+                                        <div class="col-6 mt-2">
+                                            <span class="text-muted small d-block">Avg Purchase Price:</span>
+                                            <strong class="text-dark">₹ @s.AveragePurchasePrice.ToString("N2")</strong>
+                                        </div>
+                                        <div class="col-6 mt-2 text-end">
+                                            <span class="text-muted small d-block">Remaining Cost Basis:</span>
+                                            <strong class="text-primary">₹ @s.RemainingCostBasis.ToString("N2")</strong>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Selling Price Per Share (₹) <span class="text-danger">*</span></label>
+                                        <input class="form-control" type="number" step="0.01" min="0.01" name="SalePrice" id="sellPrice-@stockSafeId"
+                                               placeholder="e.g. 200.00" required oninput="recalcSellModal('@stockSafeId', @s.RemainingQuantity, @s.AveragePurchasePrice, @s.RemainingCostBasis)" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Quantity to Sell <span class="text-danger">*</span></label>
+                                        <input class="form-control" type="number" step="1" min="1" max="@s.RemainingQuantity" name="QuantitySold" id="sellQty-@stockSafeId"
+                                               value="1" placeholder="e.g. 20" required oninput="recalcSellModal('@stockSafeId', @s.RemainingQuantity, @s.AveragePurchasePrice, @s.RemainingCostBasis)" />
+                                        <small class="text-muted">Available: @s.RemainingQuantity shares</small>
+                                    </div>
+                                </div>
+
+                                <!-- Dynamic calculations preview card -->
+                                <div class="card border p-3 mb-3 bg-light-subtle">
+                                    <div class="row g-2 small">
+                                        <div class="col-6 text-muted">Total Sale Amount:</div>
+                                        <div class="col-6 text-end fw-bold text-success" id="sellTotalSaleText-@stockSafeId">₹ 0.00</div>
+
+                                        <div class="col-6 text-muted">Cost Basis Sold:</div>
+                                        <div class="col-6 text-end fw-bold" id="sellCostBasisText-@stockSafeId">₹ 0.00</div>
+
+                                        <div class="col-6 text-muted">Remaining Shares:</div>
+                                        <div class="col-6 text-end fw-bold" id="sellRemSharesText-@stockSafeId">@s.RemainingQuantity shares</div>
+
+                                        <div class="col-6 text-muted">Remaining Purchase Cost:</div>
+                                        <div class="col-6 text-end fw-bold" id="sellRemCostText-@stockSafeId">₹ @s.RemainingCostBasis.ToString("N2")</div>
+                                    </div>
+                                </div>
+
+                                <!-- Dynamic Realised Profit / Loss Preview Banner -->
+                                <div class="alert alert-secondary p-3 mb-3 d-flex align-items-center justify-content-between" id="sellPlBanner-@stockSafeId">
+                                    <div>
+                                        <span class="small text-muted d-block">Estimated Realised Profit / Loss:</span>
+                                        <strong class="fs-6" id="sellPlText-@stockSafeId">₹ 0.00</strong>
+                                    </div>
+                                    <span class="badge bg-secondary" id="sellPlBadge-@stockSafeId">Ready</span>
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Sale Date <span class="text-danger">*</span></label>
+                                        <input class="form-control" type="date" name="SaleDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Account Receiving Money <span class="text-danger">*</span></label>
+                                        <select class="form-select" name="CashAccountId" required>
+                                            @foreach (var acc in Model.AvailableAccounts)
+                                            {
+                                                <option value="@acc.Id">@acc.Name (@acc.AccountType)</option>
+                                            }
+                                        </select>
+                                        <small class="text-muted">Full sale amount will be credited here.</small>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Notes (Optional)</label>
+                                    <input class="form-control" name="Notes" placeholder="e.g. Booking profit, partial exit" maxlength="1000" />
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Confirm Sale</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Delete Stock Holding Modal -->
+            <div class="modal fade" id="deleteStockModal-@s.StockInvestmentId" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg">
+                        <div class="modal-body p-4 text-center">
+                            <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 60px; height: 60px;">
+                                <i class="bi bi-trash3-fill fs-3"></i>
+                            </div>
+                            <h5 class="fw-bold text-dark mb-2">Delete Stock Holding?</h5>
+                            <p class="text-secondary small mb-3">
+                                Are you sure you want to delete <strong>@s.StockName</strong> and its entire transaction history?
+                            </p>
+                            <div class="alert alert-warning text-start small mb-4 p-2 px-3 rounded">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                All buy purchases (₹@s.TotalPurchased.ToString("N2")) and sale proceeds transactions will be reversed.
+                            </div>
+                            <div class="d-flex justify-content-center gap-2">
+                                <button type="button" class="btn btn-light px-3" data-bs-dismiss="modal">Keep Holding</button>
+                                <form asp-controller="StockInvestments" asp-action="DeleteStock" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@s.StockInvestmentId" />
+                                    <button type="submit" class="btn btn-danger px-3">
+                                        <i class="bi bi-trash-fill"></i> Delete Holding
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- 4. Buy More Stock Modal -->
+        <div class="modal fade" id="buyMoreStockModal-@stockSafeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form asp-controller="StockInvestments" asp-action="CreateStock" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="ClientRequestId" value="@Guid.NewGuid().ToString()" />
+                        <div class="modal-header">
+                            <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-primary me-2"></i>Buy More: @s.StockName</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="card bg-light border-0 p-3 mb-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="text-muted small">Current Holding:</span>
+                                        <div class="fw-bold">@s.StockName @(string.IsNullOrEmpty(s.Symbol) ? "" : $"({s.Symbol})")</div>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="text-muted small">Owned Shares:</span>
+                                        <div class="fw-bold text-primary">@s.RemainingQuantity shares</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <input type="hidden" name="StockName" value="@s.StockName" />
+                            <input type="hidden" name="Symbol" value="@s.Symbol" />
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Purchase Price Per Share (₹) <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" step="0.01" min="0.01" name="BuyPrice" id="buyMorePrice-@stockSafeId"
+                                           placeholder="e.g. 180.00" required oninput="updateBuyAmount('buyMoreQty-@stockSafeId', 'buyMorePrice-@stockSafeId', 'buyMoreAmount-@stockSafeId', 'buyMoreCalcPreview-@stockSafeId')" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Quantity <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" step="1" min="1" name="Quantity" id="buyMoreQty-@stockSafeId"
+                                           value="1" placeholder="e.g. 30" required oninput="updateBuyAmount('buyMoreQty-@stockSafeId', 'buyMorePrice-@stockSafeId', 'buyMoreAmount-@stockSafeId', 'buyMoreCalcPreview-@stockSafeId')" />
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Total Purchase Amount (₹)</label>
+                                <input class="form-control fw-bold fs-5 bg-light" type="number" step="0.01" name="InvestmentAmount" id="buyMoreAmount-@stockSafeId" readonly />
+                                <small class="text-primary fw-semibold" id="buyMoreCalcPreview-@stockSafeId">Purchase Price × Quantity = ₹ 0.00</small>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Purchase Date <span class="text-danger">*</span></label>
+                                <input class="form-control" type="date" name="InvestmentDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Fund From Cash Account <span class="text-danger">*</span></label>
+                                <select class="form-select" name="CashAccountId" required>
+                                    @foreach (var acc in Model.AvailableAccounts)
+                                    {
+                                        <option value="@acc.Id">@acc.Name (@acc.AccountType)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Notes (Optional)</label>
+                                <input class="form-control" name="Notes" placeholder="e.g. Averaging down, additional lot" maxlength="1000" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i> Confirm Purchase</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Stock History Modal (Audit Trail of Buys & Sells) -->
+        <div class="modal fade" id="stockHistoryModal-@stockSafeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header bg-light">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-clock-history text-info me-2"></i>Transaction History: @s.StockName
+                            @if (!string.IsNullOrEmpty(s.Symbol)) { <span class="badge bg-secondary-subtle text-secondary ms-1">@s.Symbol</span> }
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="row g-2 mb-3 text-center">
+                            <div class="col-md-4">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Total Invested Ever</small>
+                                    <strong class="text-dark">₹ @s.TotalPurchased.ToString("N2")</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Available Shares</small>
+                                    <strong class="text-success">@s.RemainingQuantity shares</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Avg Purchase Price</small>
+                                    <strong class="text-dark">₹ @s.AveragePurchasePrice.ToString("N2")</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mt-2">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Remaining Cost Basis</small>
+                                    <strong class="text-primary">₹ @s.RemainingCostBasis.ToString("N2")</strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mt-2">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Total Realised P/L</small>
+                                    <strong class="@(s.RealisedGainLoss >= 0 ? "text-success" : "text-danger")">
+                                        @(s.RealisedGainLoss >= 0 ? "+" : "")₹ @s.RealisedGainLoss.ToString("N2")
+                                    </strong>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mt-2">
+                                <div class="p-2 border rounded bg-light">
+                                    <small class="text-muted d-block">Holdings Status</small>
+                                    <strong class="text-dark">@s.HoldingsStatus</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="fw-bold mb-2">Buy Purchases (@s.Purchases.Count)</h6>
+                        @if (s.Purchases.Count == 0)
+                        {
+                            <p class="text-muted small">No purchase records found.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Type</th>
+                                            <th>Quantity</th>
+                                            <th>Purchase Price</th>
+                                            <th>Total Purchase Amount</th>
+                                            <th>Account</th>
+                                            <th>Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var p in s.Purchases)
+                                        {
+                                            <tr>
+                                                <td>@p.PurchaseDate.ToString("dd MMM yyyy")</td>
+                                                <td><span class="badge bg-primary">BUY</span></td>
+                                                <td class="fw-semibold">@p.Quantity shares</td>
+                                                <td>₹ @p.PurchasePrice.ToString("N2")</td>
+                                                <td class="fw-bold">₹ @p.TotalAmount.ToString("N2")</td>
+                                                <td>@(p.CashAccount?.Name ?? "Cash Account")</td>
+                                                <td class="text-muted small">@(string.IsNullOrEmpty(p.Notes) ? "—" : p.Notes)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        <h6 class="fw-bold mb-2">Sales History (@s.Sales.Count)</h6>
+                        @if (s.Sales.Count == 0)
+                        {
+                            <p class="text-muted small">No shares have been sold yet.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Type</th>
+                                            <th>Quantity Sold</th>
+                                            <th>Selling Price</th>
+                                            <th>Total Sale Proceeds</th>
+                                            <th>Cost Basis Sold</th>
+                                            <th>Realised P/L</th>
+                                            <th>Account Credited</th>
+                                            <th>Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var sale in s.Sales)
+                                        {
+                                            <tr>
+                                                <td>@sale.SaleDate.ToString("dd MMM yyyy")</td>
+                                                <td><span class="badge bg-success">SELL</span></td>
+                                                <td class="fw-semibold">@(sale.QuantitySold?.ToString("N0") ?? "—") shares</td>
+                                                <td>@(sale.SalePrice.HasValue ? $"₹ {sale.SalePrice.Value:N2}" : "—")</td>
+                                                <td class="fw-bold text-success">₹ @sale.SaleProceeds.ToString("N2")</td>
+                                                <td>₹ @sale.CostBasis.ToString("N2")</td>
+                                                <td>
+                                                    <span class="badge @(sale.RealisedGainLoss >= 0 ? "bg-success-subtle text-success border-success-subtle" : "bg-danger-subtle text-danger border-danger-subtle")">
+                                                        @(sale.RealisedGainLoss >= 0 ? "+" : "")₹ @sale.RealisedGainLoss.ToString("N2")
+                                                    </span>
+                                                </td>
+                                                <td>@(sale.CashAccount?.Name ?? "Cash Account")</td>
+                                                <td class="text-muted small">@(string.IsNullOrEmpty(sale.Notes) ? "—" : sale.Notes)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SpendSmart.Data;
 using SpendSmart.Models;
+using SpendSmart.Infrastructure;
 
 namespace SpendSmart.Controllers;
 
@@ -30,8 +31,8 @@ public class HelpCenterController : Controller
             });
         }
 
-        var currentUserId = GetCurrentUserId();
-        var isAdmin = User.IsInRole("Admin");
+        var currentUserId = (User.GetUserId() ?? 0);
+        var isAdmin = User.IsInRole(UserRoles.Admin);
 
         if (isAdmin)
         {
@@ -42,9 +43,9 @@ public class HelpCenterController : Controller
 
             var allTickets = await query.ToListAsync();
             var totalTickets = allTickets.Count;
-            var openTickets = allTickets.Count(x => x.Status == "Open");
-            var inProgressTickets = allTickets.Count(x => x.Status == "In Progress");
-            var resolvedTickets = allTickets.Count(x => x.Status is "Resolved" or "Closed");
+            var openTickets = allTickets.Count(x => x.Status == TicketStatuses.Open);
+            var inProgressTickets = allTickets.Count(x => x.Status == TicketStatuses.InProgress);
+            var resolvedTickets = allTickets.Count(x => x.Status is TicketStatuses.Resolved or TicketStatuses.Closed);
 
             if (!string.IsNullOrWhiteSpace(status) && status != "All")
             {
@@ -138,7 +139,7 @@ public class HelpCenterController : Controller
 
         if (!ModelState.IsValid)
         {
-            var currentUserId = GetCurrentUserId();
+            var currentUserId = (User.GetUserId() ?? 0);
             var userTickets = await _db.SupportTickets
                 .Include(x => x.ResolvedByAdmin)
                 .Where(x => x.UserId == currentUserId)
@@ -148,7 +149,7 @@ public class HelpCenterController : Controller
             return View(nameof(Index), new HelpCenterIndexViewModel
             {
                 IsAuthenticated = true,
-                IsAdmin = User.IsInRole("Admin"),
+                IsAdmin = User.IsInRole(UserRoles.Admin),
                 Tickets = userTickets,
                 NewTicket = ticketData
             });
@@ -156,12 +157,12 @@ public class HelpCenterController : Controller
 
         var ticket = new SupportTicket
         {
-            UserId = GetCurrentUserId(),
+            UserId = (User.GetUserId() ?? 0),
             Subject = ticketData.Subject.Trim(),
             Category = ticketData.Category,
             Priority = ticketData.Priority,
             Description = ticketData.Description.Trim(),
-            Status = "Open",
+            Status = TicketStatuses.Open,
             IsSeenByAdmin = false,
             CreatedAt = DateTime.UtcNow
         };
@@ -179,7 +180,7 @@ public class HelpCenterController : Controller
         });
 
         // Notify admins about new ticket
-        var admins = await _db.Users.Where(x => x.Role == "Admin").ToListAsync();
+        var admins = await _db.Users.Where(x => x.Role == UserRoles.Admin).ToListAsync();
         foreach (var admin in admins)
         {
             _db.Alerts.Add(new Alert
@@ -207,8 +208,8 @@ public class HelpCenterController : Controller
 
         if (ticket is null) return NotFound();
 
-        var currentUserId = GetCurrentUserId();
-        var isAdmin = User.IsInRole("Admin");
+        var currentUserId = (User.GetUserId() ?? 0);
+        var isAdmin = User.IsInRole(UserRoles.Admin);
 
         // Only ticket owner or admins can view ticket details
         if (!isAdmin && ticket.UserId != currentUserId)
@@ -228,10 +229,10 @@ public class HelpCenterController : Controller
         return View(ticket);
     }
 
-    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Admin")]
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> UpdateResolution(UpdateTicketResolutionViewModel model)
     {
-        var allowedStatuses = new[] { "Open", "In Progress", "Resolved", "Closed" };
+        var allowedStatuses = new[] { TicketStatuses.Open, TicketStatuses.InProgress, TicketStatuses.Resolved, TicketStatuses.Closed };
         if (!allowedStatuses.Contains(model.Status))
         {
             ModelState.AddModelError(nameof(model.Status), "Please select a valid resolution status.");
@@ -249,13 +250,14 @@ public class HelpCenterController : Controller
             return RedirectToAction(nameof(Details), new { id = model.TicketId });
         }
 
-        var currentAdminId = GetCurrentUserId();
+        var currentAdminId = (User.GetUserId() ?? 0);
+        var previousStatus = ticket.Status;
         ticket.Status = model.Status;
         ticket.AdminNotes = string.IsNullOrWhiteSpace(model.AdminNotes) ? null : model.AdminNotes.Trim();
         ticket.UpdatedAt = DateTime.UtcNow;
         ticket.IsSeenByAdmin = true;
 
-        if (model.Status is "Resolved" or "Closed")
+        if (model.Status is TicketStatuses.Resolved or TicketStatuses.Closed)
         {
             ticket.ResolvedAt = DateTime.UtcNow;
             ticket.ResolvedByAdminId = currentAdminId;
@@ -265,6 +267,15 @@ public class HelpCenterController : Controller
             ticket.ResolvedAt = null;
             ticket.ResolvedByAdminId = null;
         }
+
+        _db.AdminAuditLogs.Add(new AdminAuditLog
+        {
+            AdminUserId = currentAdminId,
+            ActionType = "TicketUpdated",
+            TargetUserId = ticket.UserId,
+            Description = $"Admin changed ticket #{ticket.Id} ('{ticket.User.UserName}') from {previousStatus} to {ticket.Status}"
+                          + (string.IsNullOrWhiteSpace(ticket.AdminNotes) ? "." : " with a resolution note.")
+        });
 
         // Notify user about status update
         _db.Alerts.Add(new Alert
@@ -281,9 +292,4 @@ public class HelpCenterController : Controller
         return RedirectToAction(nameof(Details), new { id = ticket.Id });
     }
 
-    private int GetCurrentUserId()
-    {
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier);
-        return claim != null && int.TryParse(claim.Value, out var id) ? id : 0;
-    }
 }

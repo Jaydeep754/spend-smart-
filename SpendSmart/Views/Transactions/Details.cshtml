@@ -16,11 +16,13 @@
 </div>
 
 <section class="demo-panel transaction-detail">
-    <span class="stat-label">@Model.Type</span>
-    <h2 class="detail-amount @(Model.Type == "Income" ? "trend-up" : "tx-amount")">₹ @Model.Amount.ToString("N2")</h2>
+    <span class="stat-label">@(Model.Type switch { TransactionTypes.TransferIn => "Transfer in", TransactionTypes.TransferOut => "Transfer out", TransactionTypes.AdjustmentIn => "Balance correction (+)", TransactionTypes.AdjustmentOut => "Balance correction (−)", _ => Model.Type })</span>
+    <h2 class="detail-amount @(TransactionTypes.IsInflow(Model.Type) ? "trend-up" : "tx-amount")">₹ @Model.Amount.ToString("N2")</h2>
     <dl>
         <dt>Category</dt>
         <dd>@Model.Category.Name</dd>
+        <dt>Account / Wallet</dt>
+        <dd>@(Model.CashAccount?.Name ?? "Main Cash Wallet") (@(Model.CashAccount?.AccountType ?? "Cash"))</dd>
         <dt>Remarks</dt>
         <dd>@(string.IsNullOrWhiteSpace(Model.Remarks) ? "No remarks" : Model.Remarks)</dd>
     </dl>

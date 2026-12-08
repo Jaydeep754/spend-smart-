@@ -1,0 +1,132 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@{
+    ViewData["Title"] = "Investment Portfolio";
+}
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-graph-up-arrow"></i> Wealth & Assets</span>
+        <h1>Investment Portfolio</h1>
+        <p class="muted">Manage your Fixed Deposits, Recurring Deposits, and Stocks with real cash-flow integration.</p>
+    </div>
+    @if (Model.IsAuthenticated)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#newFDModal">
+                <i class="bi bi-bank"></i> New Fixed Deposit
+            </button>
+            <button class="btn btn-outline-info" type="button" data-bs-toggle="modal" data-bs-target="#newRDModal">
+                <i class="bi bi-arrow-repeat"></i> New Recurring Deposit
+            </button>
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#newStockModal">
+                <i class="bi bi-plus-lg"></i> Invest in Stock
+            </button>
+            <button class="btn btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#newSIPModal">
+                <i class="bi bi-piggy-bank"></i> New Mutual Fund SIP
+            </button>
+        </div>
+    }
+</div>
+
+@if (!Model.IsAuthenticated)
+{
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-4" role="alert">
+        <i class="bi bi-info-circle-fill fs-5"></i>
+        <div>
+            <strong>You're browsing as a visitor.</strong> This page tracks your Fixed Deposits, Recurring Deposits, Stocks and Mutual Fund SIPs. To see and manage your own investments, please <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Investments" class="alert-link fw-semibold">sign in to your account</a>.
+        </div>
+    </div>
+}
+
+@if (TempData["Success"] is string successMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i> @successMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@if (TempData["Error"] is string errorMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> @errorMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<!-- Portfolio Overview Cards -->
+<div class="dashboard-grid dashboard-grid-three mb-4">
+    <div class="stat-card">
+        <i class="bi bi-safe2 stat-icon"></i>
+        <span class="stat-label">Total Principal Invested</span>
+        <h2>₹ @Model.TotalInvestedPrincipal.ToString("N2")</h2>
+        <span class="muted">FD: ₹@Model.FDPrincipal.ToString("N0") • RD: ₹@Model.RDPrincipal.ToString("N0") • Stocks: ₹@Model.StocksPrincipal.ToString("N0") • SIP: ₹@Model.SipPrincipal.ToString("N0")</span>
+    </div>
+    <div class="stat-card income-card">
+        <i class="bi bi-pie-chart stat-icon"></i>
+        <span class="stat-label">Current Estimated Portfolio</span>
+        <h2>₹ @Model.CurrentEstimatedPortfolioValue.ToString("N2")</h2>
+        <span class="muted">
+            Realised P/L:
+            <strong class="@(Model.TotalRealisedGainLoss >= 0 ? "text-success" : "text-danger")">
+                @(Model.TotalRealisedGainLoss >= 0 ? "+" : "")₹ @Model.TotalRealisedGainLoss.ToString("N2")
+            </strong>
+        </span>
+    </div>
+    <div class="stat-card">
+        <i class="bi bi-calendar-check stat-icon"></i>
+        <span class="stat-label">Contributions This Month</span>
+        <h2>₹ @Model.MonthContributions.ToString("N2")</h2>
+        <span class="muted">Funded from liquid cash accounts</span>
+    </div>
+</div>
+
+<partial name="_UpcomingInstallments" model="Model" />
+
+<!-- Main Tabs -->
+<ul class="nav nav-pills mb-3" id="investmentTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" id="fd-tab" data-bs-toggle="pill" data-bs-target="#fdPane" type="button" role="tab">
+            <i class="bi bi-bank me-1"></i> Fixed Deposits (@Model.FixedDeposits.Count)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="rd-tab" data-bs-toggle="pill" data-bs-target="#rdPane" type="button" role="tab">
+            <i class="bi bi-arrow-repeat me-1"></i> Recurring Deposits (@Model.RecurringDeposits.Count)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="stocks-tab" data-bs-toggle="pill" data-bs-target="#stocksPane" type="button" role="tab">
+            <i class="bi bi-bar-chart-line me-1"></i> Stocks Portfolio (@Model.Stocks.Count)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="sip-tab" data-bs-toggle="pill" data-bs-target="#sipPane" type="button" role="tab">
+            <i class="bi bi-piggy-bank me-1"></i> Mutual Funds (SIP) (@Model.MutualFundSips.Count)
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="investmentTabsContent">
+    <partial name="_FixedDepositsPane" model="Model" />
+
+    <partial name="_RecurringDepositsPane" model="Model" />
+
+    <partial name="_StocksPane" model="Model" />
+
+    <partial name="_SipsPane" model="Model" />
+</div>
+
+@if (Model.IsAuthenticated)
+{
+    <partial name="_NewInvestmentModals" model="Model" />
+
+    <partial name="_FixedDepositModals" model="Model" />
+
+    <partial name="_RecurringDepositModals" model="Model" />
+
+    <partial name="_StockModals" model="Model" />
+    <partial name="_SipModals" model="Model" />
+}
+
+<partial name="_InvestmentsScripts" model="Model" />

@@ -34,3 +34,27 @@ On first start, the database and tables are created automatically. Seeded accoun
 - User: `jaydeep` / `Jaydeep@123` (can add income and expenses)
 
 Change these passwords before deploying. Passwords are stored as hashes; the seeded values are only development credentials.
+
+## Database schema (EF Core migrations)
+
+The schema is managed with EF Core migrations in `Data/Migrations`. On startup, `DatabaseSeeder` runs `Database.MigrateAsync()`, so a new database is created and an existing one is upgraded automatically.
+
+Databases created before migrations were introduced (with `EnsureCreated()`) are detected by `Data/LegacyDatabaseBaseline.cs`: it adds any missing columns/indexes and records `InitialBaseline` as already applied in `__EFMigrationsHistory`, without touching data. This runs once per database.
+
+To change the schema, edit the model and add a migration (needs the `dotnet-ef` tool, version 8.x):
+
+```powershell
+dotnet tool install --global dotnet-ef --version 8.0.10
+cd SpendSmart
+dotnet ef migrations add <Name> -o Data/Migrations
+```
+
+Do not edit `InitialBaseline`; add a new migration instead. One-off data fixes go in a migration's `Up()` via `migrationBuilder.Sql(...)` and should be idempotent.
+
+## Tests
+
+`SpendSmart.Tests` (xUnit) covers `BalanceService`, `DepositCalculationService`, `RecurringService` and `QuickEntryParser`. Database tests use an in-memory SQLite database, so they never touch SQL Server. From the repository root:
+
+```powershell
+dotnet test
+```

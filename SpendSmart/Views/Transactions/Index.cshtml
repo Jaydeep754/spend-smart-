@@ -11,33 +11,126 @@
         <i class="bi bi-arrow-repeat"></i> Recurring payments
     </a>
 </div>
+<partial name="_QuickAdd" />
 <div class="dashboard-lower">
 <section class="demo-panel"><h3>Add income or expense</h3>
+@if (TempData["Error"] is string error) { <div class="alert alert-danger p-2 mb-2 small"><i class="bi bi-exclamation-triangle-fill me-1"></i>@error</div> }
 <form asp-action="Create" method="post">
-    <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger p-2 mb-2 small"></div>
+    }
     <div class="row g-2"><div class="col-md-6"><label class="form-label">Type</label><select class="form-select" name="Type"><option>Expense</option><option>Income</option></select></div><div class="col-md-6"><label class="form-label">Amount (₹)</label><input class="form-control" name="Amount" type="number" min="0.01" step="0.01" required /></div></div>
     <div class="mb-2 mt-2"><label class="form-label">Category</label><select id="categoryName" class="form-select" name="CategoryName" required><option value="">Select a category</option>@foreach (var category in categories) { <option value="@category.Name" data-type="@category.Type">@category.Name</option> }</select></div>
+    
+    <!-- Innovative Account / Wallet / Bank Selector with Symbols & Custom Bank -->
+    <div class="mb-2">
+        <label class="form-label d-flex justify-content-between align-items-center">
+            <span>Account / Bank / Wallet <span class="text-danger">*</span></span>
+            <span class="badge bg-light text-secondary border fw-normal" id="accountBadge">Selected: Cash</span>
+        </label>
+        <div class="input-group">
+            <span class="input-group-text bg-light fs-5 px-3" id="accountIcon">💵</span>
+            <select class="form-select fw-semibold" id="accountSelect" name="SelectedAccountChoice" onchange="handleAccountSelection(this)" required>
+                @if (ViewBag.CashAccounts != null && ((IEnumerable<SpendSmart.Models.CashAccount>)ViewBag.CashAccounts).Any())
+                {
+                    <optgroup label="⭐ Your Active Accounts">
+                        @foreach (var acc in (IEnumerable<SpendSmart.Models.CashAccount>)ViewBag.CashAccounts)
+                        {
+                            var symbol = acc.AccountType switch {
+                                "Cash Wallet" => "💵",
+                                "Digital Wallet" => "📱",
+                                _ => "🏦"
+                            };
+                            <option value="ACC:@acc.Id" data-icon="@symbol" data-name="@acc.Name">@symbol @acc.Name (@acc.AccountType)</option>
+                        }
+                    </optgroup>
+                }
+                <optgroup label="🏦 Top Popular Banks & Cash (Auto-Save)">
+                    <option value="TOP:Cash Wallet:Cash Wallet:💵" data-icon="💵" data-name="Cash Wallet">💵 Cash Wallet (Physical Cash)</option>
+                    <option value="TOP:State Bank of India (SBI):Savings Bank:🏦" data-icon="🏦" data-name="State Bank of India (SBI)">🏦 State Bank of India (SBI)</option>
+                    <option value="TOP:HDFC Bank:Savings Bank:🏦" data-icon="🏦" data-name="HDFC Bank">🏦 HDFC Bank</option>
+                    <option value="TOP:ICICI Bank:Savings Bank:🏦" data-icon="🏦" data-name="ICICI Bank">🏦 ICICI Bank</option>
+                    <option value="TOP:Punjab National Bank (PNB):Savings Bank:🏦" data-icon="🏦" data-name="Punjab National Bank (PNB)">🏦 Punjab National Bank (PNB)</option>
+                    <option value="TOP:Bank of Baroda (BOB):Savings Bank:🏦" data-icon="🏦" data-name="Bank of Baroda (BOB)">🏦 Bank of Baroda (BOB)</option>
+                    <option value="TOP:Axis Bank:Savings Bank:🏦" data-icon="🏦" data-name="Axis Bank">🏦 Axis Bank</option>
+                    <option value="TOP:Kotak Mahindra Bank:Savings Bank:🏦" data-icon="🏦" data-name="Kotak Mahindra Bank">🏦 Kotak Mahindra Bank</option>
+                    <option value="TOP:Canara Bank:Savings Bank:🏦" data-icon="🏦" data-name="Canara Bank">🏦 Canara Bank</option>
+                    <option value="TOP:Union Bank of India:Savings Bank:🏦" data-icon="🏦" data-name="Union Bank of India">🏦 Union Bank of India</option>
+                    <option value="TOP:Bank of India (BOI):Savings Bank:🏦" data-icon="🏦" data-name="Bank of India (BOI)">🏦 Bank of India (BOI)</option>
+                    <option value="TOP:IndusInd Bank:Savings Bank:🏦" data-icon="🏦" data-name="IndusInd Bank">🏦 IndusInd Bank</option>
+                    <option value="TOP:Paytm / PhonePe / GPay:Digital Wallet:📱" data-icon="📱" data-name="Paytm / PhonePe / GPay">📱 Paytm / PhonePe / GPay (UPI Digital Wallet)</option>
+                </optgroup>
+                <optgroup label="➕ Custom Bank / Other">
+                    <option value="OTHER" data-icon="🏛️" data-name="Custom Other Bank / Wallet">➕ Other Bank / Wallet (Type custom name)...</option>
+                </optgroup>
+            </select>
+        </div>
+
+        <!-- Dynamic Innovative Custom Bank Input Card (Slides when "OTHER" is selected) -->
+        <div id="customBankCard" class="card mt-2 border-primary-subtle shadow-sm p-3 bg-light-subtle" style="display: none; border-radius: 12px;">
+            <div class="d-flex align-items-center gap-2 mb-2 text-primary fw-semibold small">
+                <i class="bi bi-bank2"></i> Save New Bank / Wallet to SQL Server
+            </div>
+            <div class="row g-2">
+                <div class="col-md-7">
+                    <label class="form-label small mb-1 fw-medium">Bank / Wallet Name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control form-control-sm" id="customAccountName" name="CustomAccountName" placeholder="e.g. Federal Bank, IDFC First Bank, Airtel Money" maxlength="100" />
+                    <div class="form-text text-muted" style="font-size: 0.72rem;">Permanently stored & validated in your SQL Server database.</div>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small mb-1 fw-medium">Account Type</label>
+                    <select class="form-select form-select-sm" name="CustomAccountType">
+                        <option value="Savings Bank" selected>🏦 Savings Bank</option>
+                        <option value="Salary Account">💳 Salary Account</option>
+                        <option value="Current Account">🏛️ Current Account</option>
+                        <option value="Digital Wallet">📱 Digital Wallet / UPI</option>
+                        <option value="Cash Wallet">💵 Cash Wallet</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mt-1">
+                    <label class="form-label small mb-1 fw-medium">Starting Balance (₹)</label>
+                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" name="CustomOpeningBalance" value="0" placeholder="0.00" />
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="mb-2"><label class="form-label">Date</label><input class="form-control" name="TransactionDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required /></div>
     <div class="mb-2"><label class="form-label">Title</label><input class="form-control" name="Description" maxlength="200" required placeholder="e.g. Monthly groceries" /></div>
     <div class="mb-3"><label class="form-label">Remarks</label><textarea class="form-control" name="Remarks" maxlength="1000" rows="2" placeholder="Optional notes"></textarea></div>
     <button class="btn btn-primary">Save transaction</button>
 </form></section>
-<section class="demo-panel"><h3>Your transaction history <span class="muted float-end">@Model.Count total</span></h3>
-@if (Model.Count == 0) { <div class="empty-state"><i class="bi bi-journal-check"></i><strong>No transactions yet</strong><p>Add your first income or expense.</p></div> }
+<section class="demo-panel">
+    <h3>Your transaction history <span class="muted float-end">@Model.Count total</span></h3>
+    @if (!string.IsNullOrEmpty(ViewBag.FilterType as string) || !string.IsNullOrEmpty(ViewBag.FilterPeriod as string))
+    {
+        <div class="alert alert-info py-2 px-3 d-flex align-items-center justify-content-between mb-3 rounded-3">
+            <div class="d-flex align-items-center gap-2 small">
+                <i class="bi bi-funnel-fill text-primary"></i>
+                <span>Filtered by: <strong>@(ViewBag.FilterType ?? "All Types")</strong> @(ViewBag.FilterPeriod != null ? $"· {ViewBag.FilterPeriod}" : "")</span>
+            </div>
+            <a asp-action="Index" class="btn btn-sm btn-outline-secondary py-0 px-2 text-decoration-none">
+                <i class="bi bi-x-circle"></i> Clear filter
+            </a>
+        </div>
+    }
+    @if (Model.Count == 0) { <div class="empty-state"><i class="bi bi-journal-check"></i><strong>No transactions yet</strong><p>Add your first income or expense.</p></div> }
 @foreach (var tx in Model) { 
     <div class="transaction-row">
-        <span class="tx-icon"><i class="bi @(tx.Type == "Income" ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i></span>
+        <span class="tx-icon"><i class="bi @(TransactionTypes.IsTransfer(tx.Type) ? "bi-arrow-left-right" : TransactionTypes.IsAdjustment(tx.Type) ? "bi-check2-square" : (TransactionTypes.IsInflow(tx.Type) ? "bi-arrow-down-left" : "bi-arrow-up-right"))"></i></span>
         <a class="tx-info text-decoration-none text-reset" asp-action="Details" asp-route-id="@tx.Id">
             <span class="d-flex align-items-center gap-1">
                 <strong>@tx.Description</strong>
+                @if (TransactionTypes.IsTransfer(tx.Type)) { <span class="badge bg-secondary-subtle text-secondary-emphasis border" style="font-size: 0.7rem;"><i class="bi bi-arrow-left-right"></i> Transfer</span> }
+                @if (TransactionTypes.IsAdjustment(tx.Type)) { <span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.7rem;" title="Not counted as income or spending"><i class="bi bi-check2-square"></i> Balance correction</span> }
                 @if (tx.RecurringTransactionId != null || tx.Remarks.Contains("recurring", StringComparison.OrdinalIgnoreCase))
                 {
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;"><i class="bi bi-arrow-repeat"></i> Recurring</span>
                 }
             </span>
-            <small>@tx.Category.Name · @tx.TransactionDate.ToString("dd MMM yyyy")</small>
+            <small>@tx.Category.Name · @(tx.CashAccount?.Name ?? "Cash") · @tx.TransactionDate.ToString("dd MMM yyyy")</small>
         </a>
-        <span class="@(tx.Type == "Income" ? "trend-up" : "tx-amount") me-2">@(tx.Type == "Income" ? "+" : "-") ₹ @tx.Amount.ToString("N2")</span>
+        <span class="@(TransactionTypes.IsInflow(tx.Type) ? "trend-up" : "tx-amount") me-2">@(TransactionTypes.IsInflow(tx.Type) ? "+" : "-") ₹ @tx.Amount.ToString("N2")</span>
         <button type="button" 
                 class="btn btn-sm btn-light text-danger p-1 px-2 border-0" 
                 data-bs-toggle="modal" 
@@ -91,7 +184,41 @@
         typeInput.addEventListener('change',filterCategories);
         filterCategories();
 
+        function handleAccountSelection(select) {
+            if (!select) return;
+            const selectedOption = select.options[select.selectedIndex];
+            if (!selectedOption) return;
+
+            const icon = selectedOption.getAttribute('data-icon') || '🏦';
+            const name = selectedOption.getAttribute('data-name') || '';
+
+            const iconSpan = document.getElementById('accountIcon');
+            if (iconSpan) iconSpan.textContent = icon;
+
+            const badge = document.getElementById('accountBadge');
+            if (badge) badge.textContent = 'Selected: ' + name;
+
+            const customCard = document.getElementById('customBankCard');
+            const customNameInput = document.getElementById('customAccountName');
+
+            if (select.value === 'OTHER') {
+                if (customCard) customCard.style.display = 'block';
+                if (customNameInput) {
+                    customNameInput.required = true;
+                    customNameInput.focus();
+                }
+            } else {
+                if (customCard) customCard.style.display = 'none';
+                if (customNameInput) {
+                    customNameInput.required = false;
+                }
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function () {
+            const accSelect = document.getElementById('accountSelect');
+            if (accSelect) handleAccountSelection(accSelect);
+
             const deleteTxModal = document.getElementById('deleteTransactionModal');
             if (deleteTxModal) {
                 deleteTxModal.addEventListener('show.bs.modal', function (event) {

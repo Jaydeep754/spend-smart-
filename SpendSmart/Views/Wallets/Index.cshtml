@@ -1,3 +1,449 @@
-@{ ViewData["Title"] = "Wallets"; }
-<div class="dashboard-header"><div><span class="eyebrow"><i class="bi bi-wallet2"></i> Accounts</span><h1>Wallets</h1><p class="muted">Keep your cash, bank, and UPI balances in view.</p></div><button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add wallet</button></div>
-<div class="dashboard-grid"><div class="stat-card"><i class="bi bi-wallet2 stat-icon"></i><span class="stat-label">Cash</span><h2>Rs. 8,240</h2><span class="muted">Default wallet</span></div><div class="stat-card"><i class="bi bi-bank stat-icon"></i><span class="stat-label">Bank account</span><h2>Rs. 34,620</h2><span class="muted">Active</span></div></div>
+@model SpendSmart.Models.WalletsPageViewModel
+@{
+    ViewData["Title"] = "Cash & Bank Accounts";
+}
+
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-wallet2"></i> Cash Management</span>
+        <h1>Accounts & Wallets</h1>
+        <p class="muted">Manage your cash, savings bank accounts, and digital wallets with authoritative balance tracking.</p>
+    </div>
+    @if (Model.IsAuthenticated)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @{ var primaryCashWallet = Model.Accounts.FirstOrDefault(a => a.AccountType == "Cash Wallet"); }
+            @if (primaryCashWallet is not null)
+            {
+                <button class="btn btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#correctBalanceModal-@primaryCashWallet.Id" title="Count the cash you have and correct the balance">
+                    <i class="bi bi-cash-stack"></i> Count my cash
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-outline-success" type="button" onclick="openAddAccount('Cash Wallet')" title="Add the cash you have in hand now">
+                    <i class="bi bi-cash-stack"></i> Add cash in hand
+                </button>
+            }
+            <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#transferModal">
+                <i class="bi bi-arrow-left-right"></i> Transfer Funds
+            </button>
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#addAccountModal">
+                <i class="bi bi-plus-lg"></i> Add Account
+            </button>
+        </div>
+    }
+</div>
+
+@if (!Model.IsAuthenticated)
+{
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-4" role="alert">
+        <i class="bi bi-info-circle-fill fs-5"></i>
+        <div>
+            <strong>You're browsing as a visitor.</strong> This page tracks your cash, bank accounts and wallets. To add your accounts, see live balances or transfer funds, please <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="/Wallets" class="alert-link fw-semibold">sign in to your account</a>.
+        </div>
+    </div>
+}
+
+@if (TempData["Success"] is string successMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i> @successMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@if (TempData["Error"] is string errorMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> @errorMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<!-- Summary Statistics -->
+<div class="dashboard-grid dashboard-grid-three mb-4">
+    <div class="stat-card">
+        <i class="bi bi-wallet2 stat-icon"></i>
+        <span class="stat-label">Total Liquid Cash</span>
+        <h2>₹ @Model.TotalBalance.ToString("N2")</h2>
+        <span class="muted">Across @Model.Accounts.Count active account@(Model.Accounts.Count == 1 ? "" : "s")</span>
+    </div>
+    <div class="stat-card income-card">
+        <i class="bi bi-arrow-down-left stat-icon"></i>
+        <span class="stat-label">Total Inflows</span>
+        <h2>₹ @Model.TotalInflow.ToString("N2")</h2>
+        <span class="muted">Deposits, salary, & transfers</span>
+    </div>
+    <div class="stat-card expense-card">
+        <i class="bi bi-arrow-up-right stat-icon"></i>
+        <span class="stat-label">Total Outflows</span>
+        <h2>₹ @Model.TotalOutflow.ToString("N2")</h2>
+        <span class="muted">Expenses & investments</span>
+    </div>
+</div>
+
+<!-- Account Cards -->
+<div class="row g-3">
+    @if (Model.Accounts.Count == 0)
+    {
+        <div class="col-12">
+            <div class="demo-panel text-center py-5">
+                <i class="bi bi-bank fs-1 text-muted"></i>
+                <h4 class="mt-3">No Accounts Found</h4>
+                <p class="muted">Add a cash wallet, bank account, or digital wallet to start tracking your balances.</p>
+                @if (Model.IsAuthenticated)
+                {
+                    <button class="btn btn-primary mt-2" type="button" data-bs-toggle="modal" data-bs-target="#addAccountModal">
+                        <i class="bi bi-plus-lg"></i> Add First Account
+                    </button>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        @foreach (var acc in Model.Accounts)
+        {
+            var iconClass = acc.AccountType switch
+            {
+                "Cash Wallet" => "bi-cash-coin text-success",
+                "Savings Bank" => "bi-bank text-primary",
+                "Salary Account" => "bi-credit-card-2-front text-info",
+                "Digital Wallet" => "bi-phone text-warning",
+                _ => "bi-wallet2 text-teal"
+            };
+
+            var badgeBg = acc.AccountType switch
+            {
+                "Cash Wallet" => "bg-success-subtle text-success border-success-subtle",
+                "Savings Bank" => "bg-primary-subtle text-primary border-primary-subtle",
+                "Salary Account" => "bg-info-subtle text-info border-info-subtle",
+                _ => "bg-secondary-subtle text-secondary"
+            };
+
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 shadow-sm border rounded-3 p-3">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="p-2 bg-light rounded-circle fs-4">
+                                <i class="bi @iconClass"></i>
+                            </div>
+                            <div>
+                                <h5 class="mb-0 fw-bold">@acc.Name</h5>
+                                <span class="badge border @badgeBg mt-1">@acc.AccountType</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="my-2">
+                        <span class="text-muted small d-block">Available Balance</span>
+                        <h3 class="fw-bold @(acc.CurrentBalance < 0 ? "text-danger" : "text-dark") mb-0">
+                            ₹ @acc.CurrentBalance.ToString("N2")
+                        </h3>
+                    </div>
+
+                    <hr class="my-3 opacity-25" />
+
+                    <div class="d-flex justify-content-between small text-muted align-items-center mb-2">
+                        <span>Opening: ₹ @acc.OpeningBalance.ToString("N2")</span>
+                        <span><i class="bi bi-clock-history"></i> @acc.TransactionCount transaction@(acc.TransactionCount == 1 ? "" : "s")</span>
+                    </div>
+                    @if (acc.AdjustmentTotal != 0)
+                    {
+                        <div class="small mb-2 @(acc.AdjustmentTotal < 0 ? "text-danger" : "text-success")" title="Total of all balance corrections on this account">
+                            <i class="bi bi-check2-square me-1"></i>Corrections: @(acc.AdjustmentTotal < 0 ? "−" : "+")₹ @Math.Abs(acc.AdjustmentTotal).ToString("N2")
+                            @(acc.AdjustmentTotal < 0 ? "unrecorded" : "extra")
+                        </div>
+                    }
+
+                    @if (Model.IsAuthenticated)
+                    {
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                            @if (acc.AccountType == "Cash Wallet")
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                    <i class="bi bi-cash me-1"></i>Physical Cash
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">Banking Partner</span>
+                            }
+                            <button class="btn btn-sm btn-outline-success py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#correctBalanceModal-@acc.Id" title="Enter what you actually have; the difference is recorded as a correction">
+                                <i class="bi bi-check2-square me-1"></i> Correct balance
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@if (Model.IsAuthenticated)
+{
+    <!-- Correct Balance Modals (one per account) -->
+    @foreach (var acc in Model.Accounts)
+    {
+        var isCash = acc.AccountType == "Cash Wallet";
+        <div class="modal fade" id="correctBalanceModal-@acc.Id" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form asp-action="CorrectBalance" method="post">
+                        <input type="hidden" name="CashAccountId" value="@acc.Id" />
+                        <div class="modal-header">
+                            <h5 class="modal-title fw-bold">
+                                <i class="bi bi-check2-square me-2 text-success"></i>Correct balance: @acc.Name
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="card bg-light border p-3 mb-3 text-center">
+                                <small class="text-muted d-block">Balance in SpendSmart</small>
+                                <strong class="fs-5 @(acc.CurrentBalance < 0 ? "text-danger" : "")">₹ @acc.CurrentBalance.ToString("N2")</strong>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="actualBalance-@acc.Id">
+                                    @(isCash ? "Cash you actually have now (₹)" : "Balance your bank / app shows now (₹)") <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group input-group-lg">
+                                    <span class="input-group-text fw-bold">₹</span>
+                                    <input class="form-control fw-bold" type="number" step="0.01" min="0" name="ActualBalance" id="actualBalance-@acc.Id"
+                                           value="@Math.Max(0, acc.CurrentBalance).ToString("F2", System.Globalization.CultureInfo.InvariantCulture)" required
+                                           data-recorded="@acc.CurrentBalance.ToString(System.Globalization.CultureInfo.InvariantCulture)" oninput="previewCorrection(this, @acc.Id)" />
+                                </div>
+                                <div class="small mt-2" id="correctionPreview-@acc.Id">Matches the balance in SpendSmart. Nothing will change.</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="correctionNote-@acc.Id">Note (optional)</label>
+                                <input class="form-control" name="Note" id="correctionNote-@acc.Id" maxlength="200"
+                                       placeholder="@(isCash ? "e.g. small spends I forgot to add" : "e.g. bank charges, interest credited")" />
+                            </div>
+
+                            <div class="alert alert-info py-2 small mb-0">
+                                <i class="bi bi-info-circle-fill me-1"></i>
+                                The difference is saved today as a <strong>balance correction</strong>. It doesn't count as income or spending,
+                                and your opening balance and past transactions stay exactly as they are. Delete the correction from Transactions to undo it.
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> Save correction</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Add Account Modal -->
+    <div class="modal fade" id="addAccountModal" tabindex="-1" aria-labelledby="addAccountModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form asp-action="Create" method="post">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="addAccountModalLabel"><i class="bi bi-wallet-fill text-primary me-2"></i>Add Cash / Bank Account</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <!-- Quick Pick Presets -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Quick Pick Bank / Wallet Preset</label>
+                            <select class="form-select bg-light" id="walletPresetSelect" onchange="applyWalletPreset(this)">
+                                <option value="" selected>-- Select a top bank or type custom below --</option>
+                                <option value="Cash Wallet|Cash Wallet|0">💵 Cash Wallet (Physical Cash)</option>
+                                <option value="State Bank of India (SBI)|Savings Bank|0">🏦 State Bank of India (SBI)</option>
+                                <option value="HDFC Bank|Savings Bank|0">🏦 HDFC Bank</option>
+                                <option value="ICICI Bank|Savings Bank|0">🏦 ICICI Bank</option>
+                                <option value="Punjab National Bank (PNB)|Savings Bank|0">🏦 Punjab National Bank (PNB)</option>
+                                <option value="Bank of Baroda (BOB)|Savings Bank|0">🏦 Bank of Baroda (BOB)</option>
+                                <option value="Axis Bank|Savings Bank|0">🏦 Axis Bank</option>
+                                <option value="Kotak Mahindra Bank|Savings Bank|0">🏦 Kotak Mahindra Bank</option>
+                                <option value="Canara Bank|Savings Bank|0">🏦 Canara Bank</option>
+                                <option value="Union Bank of India|Savings Bank|0">🏦 Union Bank of India</option>
+                                <option value="Bank of India (BOI)|Savings Bank|0">🏦 Bank of India (BOI)</option>
+                                <option value="IndusInd Bank|Savings Bank|0">🏦 IndusInd Bank</option>
+                                <option value="Paytm / UPI Wallet|Digital Wallet|0">📱 Paytm / UPI Digital Wallet</option>
+                                <option value="OTHER">➕ Other Bank / Wallet (Type custom name below)</option>
+                            </select>
+                            <div class="form-text" style="font-size: 0.75rem;">Choosing a bank auto-fills the name and default type below.</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Account Display Name <span class="text-danger">*</span></label>
+                            <input class="form-control" id="walletAccountName" name="Name" placeholder="e.g. SBI Savings, Personal Cash, Paytm Wallet" required maxlength="100" />
+                            <small class="text-muted">Give your account a clear, recognizable name.</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Account Type <span class="text-danger">*</span></label>
+                            <select class="form-select" id="walletAccountType" name="AccountType" required>
+                                <option value="Savings Bank" selected>Savings Bank</option>
+                                <option value="Cash Wallet">Cash Wallet</option>
+                                <option value="Salary Account">Salary Account</option>
+                                <option value="Digital Wallet">Digital Wallet (UPI / Paytm / GPay)</option>
+                                <option value="Current Account">Current Account</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Opening Balance (₹) <span class="text-danger">*</span></label>
+                            <input class="form-control" id="walletOpeningBalance" type="number" step="0.01" min="0" name="OpeningBalance" value="0.00" required />
+                            <small class="text-muted">How much is in this account today. If it changes later without a transaction, use <em>Correct balance</em> on the account card.</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i> Create Account</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transfer Funds Modal -->
+    <div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form asp-action="Transfer" method="post">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="transferModalLabel"><i class="bi bi-arrow-left-right text-primary me-2"></i>Transfer Between Own Accounts</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">From Account (Source) <span class="text-danger">*</span></label>
+                            <select class="form-select" name="SourceAccountId" required>
+                                <option value="" disabled selected>-- Select source account --</option>
+                                @foreach (var acc in Model.Accounts)
+                                {
+                                    <option value="@acc.Id">@acc.Name (Available: ₹ @acc.CurrentBalance.ToString("N2"))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">To Account (Destination) <span class="text-danger">*</span></label>
+                            <select class="form-select" name="DestinationAccountId" required>
+                                <option value="" disabled selected>-- Select destination account --</option>
+                                @foreach (var acc in Model.Accounts)
+                                {
+                                    <option value="@acc.Id">@acc.Name (Current: ₹ @acc.CurrentBalance.ToString("N2"))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Transfer Amount (₹) <span class="text-danger">*</span></label>
+                            <input class="form-control" type="number" step="0.01" min="0.01" name="Amount" placeholder="e.g. 2000" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Remarks (Optional)</label>
+                            <input class="form-control" name="Remarks" placeholder="e.g. ATM withdrawal, Monthly wallet top-up" maxlength="200" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-arrow-right-circle"></i> Execute Transfer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Check for ?action=add-bank or ?action=cash-in-hand query params
+            const urlParams = new URLSearchParams(window.location.search);
+            const action = urlParams.get('action');
+
+            if (action === 'add-bank' || action === 'add-account') {
+                const addModalEl = document.getElementById('addAccountModal');
+                if (addModalEl) {
+                    const modal = new bootstrap.Modal(addModalEl);
+                    modal.show();
+                    setTimeout(() => {
+                        const preset = document.getElementById('walletPresetSelect');
+                        if (preset) preset.focus();
+                    }, 400);
+                }
+            } else if (action === 'cash-in-hand' || action === 'old-cash') {
+                // Existing cash wallet: count the cash and correct it. None yet: add one.
+                const cashModalId = '@(Model.Accounts.FirstOrDefault(a => a.AccountType == "Cash Wallet")?.Id)';
+                const cashModalEl = cashModalId ? document.getElementById('correctBalanceModal-' + cashModalId) : null;
+                if (cashModalEl) {
+                    new bootstrap.Modal(cashModalEl).show();
+                    setTimeout(() => {
+                        const amt = document.getElementById('actualBalance-' + cashModalId);
+                        if (amt) { amt.focus(); amt.select(); }
+                    }, 400);
+                } else {
+                    openAddAccount('Cash Wallet');
+                }
+            }
+        });
+
+        function openAddAccount(accountType) {
+            const addModalEl = document.getElementById('addAccountModal');
+            if (!addModalEl) return;
+            const typeSelect = document.getElementById('walletAccountType');
+            const nameInput = document.getElementById('walletAccountName');
+            if (typeSelect && accountType) typeSelect.value = accountType;
+            if (nameInput && accountType === 'Cash Wallet' && !nameInput.value) nameInput.value = 'Cash Wallet';
+            new bootstrap.Modal(addModalEl).show();
+            setTimeout(() => {
+                const bal = document.getElementById('walletOpeningBalance');
+                if (bal) { bal.focus(); bal.select(); }
+            }, 400);
+        }
+
+        function previewCorrection(input, accountId) {
+            const preview = document.getElementById('correctionPreview-' + accountId);
+            if (!preview) return;
+            const recorded = parseFloat(input.dataset.recorded) || 0;
+            const actual = parseFloat(input.value);
+            if (isNaN(actual) || actual < 0) {
+                preview.className = 'small mt-2 text-danger';
+                preview.textContent = 'Enter an amount of ₹0 or more.';
+                return;
+            }
+            const diff = Math.round((actual - recorded) * 100) / 100;
+            const fmt = v => '₹' + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (diff === 0) {
+                preview.className = 'small mt-2 text-muted';
+                preview.textContent = 'Matches the balance in SpendSmart. Nothing will change.';
+            } else if (diff > 0) {
+                preview.className = 'small mt-2 text-success';
+                preview.textContent = 'You have ' + fmt(diff) + ' more than recorded. A +' + fmt(diff) + ' correction will be added.';
+            } else {
+                preview.className = 'small mt-2 text-danger';
+                preview.textContent = fmt(diff) + ' was spent without being recorded. A −' + fmt(diff) + ' correction will be added.';
+            }
+        }
+
+        function applyWalletPreset(select) {
+            if (!select || !select.value) return;
+
+            const nameInput = document.getElementById('walletAccountName');
+            const typeSelect = document.getElementById('walletAccountType');
+            const balanceInput = document.getElementById('walletOpeningBalance');
+
+            if (select.value === 'OTHER') {
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.placeholder = 'Type custom bank or wallet name...';
+                    nameInput.focus();
+                }
+                return;
+            }
+
+            const parts = select.value.split('|');
+            if (parts.length >= 2) {
+                if (nameInput) nameInput.value = parts[0];
+                if (typeSelect) typeSelect.value = parts[1];
+                if (balanceInput && parts[2]) balanceInput.value = parts[2];
+            }
+        }
+    </script>
+}

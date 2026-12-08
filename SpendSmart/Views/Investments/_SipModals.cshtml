@@ -1,0 +1,533 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@* Per-SIP pay / modify / redeem / history / delete modals. Rendered by Investments/Index. *@
+
+    <!-- Modals for Mutual Fund SIPs: Pay, Modify, Redeem, History, Delete -->
+    @foreach (var s in Model.MutualFundSips)
+    {
+        var sip = s.Sip;
+        var sipSafeId = sip.Id.ToString();
+        var nextDueInst = sip.Installments.OrderBy(i => i.InstallmentNumber).FirstOrDefault(i => i.PaymentStatus == InstallmentStatuses.Due || i.PaymentStatus == InstallmentStatuses.Scheduled);
+        var payNavDate = nextDueInst != null && nextDueInst.ScheduledDate.Date < DateTime.Today ? nextDueInst.ScheduledDate.Date : DateTime.Today;
+        var latestNavVal = sip.LatestNAV ?? (sip.AverageCostPerUnit > 0 ? sip.AverageCostPerUnit : 10.0m);
+
+        <!-- 1. Pay SIP Installment Modal -->
+        @if (nextDueInst != null)
+        {
+            <div class="modal fade" id="paySipModal-@sipSafeId" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <form asp-controller="MutualFundSips" asp-action="PaySipInstallment" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="InstallmentId" value="@nextDueInst.Id" />
+                            <input type="hidden" name="ClientRequestId" value="@Guid.NewGuid().ToString()" />
+                            <div class="modal-header bg-light">
+                                <h5 class="modal-title fw-bold"><i class="bi bi-check2-circle text-success me-2"></i>Pay SIP Installment #@nextDueInst.InstallmentNumber</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body p-3">
+                                <div class="card bg-light border-0 p-3 mb-3">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <span class="text-muted small">Scheme / Fund:</span>
+                                            <div class="fw-bold">@sip.SchemeName</div>
+                                            <small class="text-muted">@sip.FundName</small>
+                                        </div>
+                                        <div class="text-end">
+                                            <span class="text-muted small">Installment Amount:</span>
+                                            <div class="fs-4 fw-bold text-success">₹ @nextDueInst.InvestmentAmount.ToString("N2")</div>
+                                            <span class="badge @(nextDueInst.PaymentStatus == InstallmentStatuses.Due ? "bg-warning text-dark" : "bg-light text-secondary border")">
+                                                Scheduled: @nextDueInst.ScheduledDate.ToString("dd MMM yyyy")
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Applicable NAV (₹) <span class="text-danger">*</span></label>
+                                        <input class="form-control fw-bold" type="number" step="0.0001" min="0.0001" name="ApplicableNAV" id="paySipNav-@sipSafeId"
+                                               value="@latestNavVal.ToString("F4")" required oninput="recalcPaySipUnits('@sipSafeId', @nextDueInst.InvestmentAmount)" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">NAV Date <span class="text-danger">*</span></label>
+                                        <input class="form-control" type="date" name="NAVDate" value="@payNavDate.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                    </div>
+                                </div>
+
+                                <div class="card bg-success-subtle border border-success-subtle p-3 mb-3">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fw-semibold text-success">Units to be Allocated:</span>
+                                        <strong class="fs-5 text-success" id="paySipUnitsPreview-@sipSafeId">
+                                            @(latestNavVal > 0 ? (nextDueInst.InvestmentAmount / latestNavVal).ToString("N4") : "0.0000") units
+                                        </strong>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Funding Cash / Bank Account <span class="text-danger">*</span></label>
+                                    <select class="form-select" name="CashAccountId" required>
+                                        @foreach (var acc in Model.AvailableAccounts)
+                                        {
+                                            <!option value="@acc.Id" @(acc.Id == sip.CashAccountId ? "selected" : "")>
+                                                @acc.Name (@acc.AccountType)
+                                            </!option>
+                                        }
+                                    </select>
+                                    <small class="text-muted">Amount ₹@nextDueInst.InvestmentAmount.ToString("N2") will be debited from this account.</small>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-semibold">Notes (Optional)</label>
+                                    <input class="form-control" name="Notes" placeholder="e.g. Monthly installment paid" maxlength="1000" />
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Confirm Payment</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- 2. Modify SIP Modal -->
+        <div class="modal fade" id="modifySipModal-@sipSafeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form asp-controller="MutualFundSips" asp-action="ModifySip" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="MutualFundSipId" value="@sip.Id" />
+                        <div class="modal-header bg-light">
+                            <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Modify Monthly Installment Amount</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body p-3">
+                            <div class="card bg-light border-0 p-3 mb-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="text-muted small">Scheme / Fund:</span>
+                                        <div class="fw-bold">@sip.SchemeName</div>
+                                        <small class="text-muted">@sip.FundName</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="text-muted small">Current SIP Amount:</span>
+                                        <div class="fs-5 fw-bold text-dark">₹ @sip.MonthlyInstallmentAmount.ToString("N2")</div>
+                                        <small class="text-muted">Day @sip.PaymentDay monthly</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">New Monthly Installment (₹) <span class="text-danger">*</span></label>
+                                <input class="form-control fw-bold fs-5" type="number" step="0.01" min="0.01" name="NewAmount"
+                                       value="@sip.MonthlyInstallmentAmount" required />
+                                <small class="text-muted">Must be greater than zero.</small>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Effective From Date <span class="text-danger">*</span></label>
+                                <input class="form-control" type="date" name="EffectiveDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                <small class="text-muted">Applies to all upcoming unpaid installments scheduled on or after this date.</small>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Funding Account <span class="text-danger">*</span></label>
+                                <select class="form-select" name="CashAccountId" required>
+                                    @foreach (var acc in Model.AvailableAccounts)
+                                    {
+                                        <!option value="@acc.Id" @(acc.Id == sip.CashAccountId ? "selected" : "")>
+                                            @acc.Name (@acc.AccountType)
+                                        </!option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="alert alert-secondary small p-2 mb-3">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Past paid installments, historical units, and previous purchase NAVs will remain 100% unchanged. This modification will be recorded in SIP audit history.
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label fw-semibold">Reason / Notes (Optional)</label>
+                                <input class="form-control" name="Notes" placeholder="e.g. Salary increment step-up, budget adjustment" maxlength="1000" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i> Save Modification</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Redeem SIP Modal (Partial or Full) -->
+        @if (sip.TotalUnitsHeld > 0)
+        {
+            <div class="modal fade" id="redeemSipModal-@sipSafeId" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <form asp-controller="MutualFundSips" asp-action="RedeemSip" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="MutualFundSipId" value="@sip.Id" />
+                            <input type="hidden" name="ClientRequestId" value="@Guid.NewGuid().ToString()" />
+                            <div class="modal-header bg-warning-subtle">
+                                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-cash-coin text-warning me-2"></i>Redeem Mutual Fund Units: @sip.SchemeName</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body p-3">
+                                <div class="row g-2 mb-3 text-center">
+                                    <div class="col-md-4">
+                                        <div class="p-2 border rounded bg-light">
+                                            <small class="text-muted d-block">Available Units</small>
+                                            <strong class="text-primary fs-6">@sip.TotalUnitsHeld.ToString("N4") units</strong>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="p-2 border rounded bg-light">
+                                            <small class="text-muted d-block">Average Cost / Unit</small>
+                                            <strong class="text-dark fs-6">₹ @sip.AverageCostPerUnit.ToString("N4")</strong>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="p-2 border rounded bg-light">
+                                            <small class="text-muted d-block">Remaining Cost Basis</small>
+                                            <strong class="text-dark fs-6">₹ @sip.RemainingCostBasis.ToString("N2")</strong>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="card p-3 mb-3 border">
+                                    <label class="form-label fw-bold mb-2">Redemption Type:</label>
+                                    <div class="d-flex gap-4">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="RedemptionType" id="redTypePartial-@sipSafeId" value="Partial" checked
+                                                   onchange="toggleRedemptionType('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <label class="form-check-label fw-semibold" for="redTypePartial-@sipSafeId">Partial Redemption</label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="RedemptionType" id="redTypeFull-@sipSafeId" value="Full"
+                                                   onchange="toggleRedemptionType('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <label class="form-check-label fw-semibold text-danger" for="redTypeFull-@sipSafeId">Full Redemption (Redeem All Units)</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="partialOptionsBox-@sipSafeId" class="card p-3 mb-3 bg-light border-0">
+                                    <label class="form-label fw-bold mb-2">Specify Partial Exit By:</label>
+                                    <div class="d-flex gap-4 mb-3">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="RedeemBy" id="redByUnits-@sipSafeId" value="Units" checked
+                                                   onchange="toggleRedeemBy('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <label class="form-check-label fw-semibold" for="redByUnits-@sipSafeId">Number of Units</label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="RedeemBy" id="redByAmount-@sipSafeId" value="Amount"
+                                                   onchange="toggleRedeemBy('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <label class="form-check-label fw-semibold" for="redByAmount-@sipSafeId">Gross Cash Amount (₹)</label>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-2">
+                                        <div class="col-md-6" id="unitsToRedeemCol-@sipSafeId">
+                                            <label class="form-label fw-semibold">Units to Redeem <span class="text-danger">*</span></label>
+                                            <input class="form-control" type="number" step="0.0001" min="0.0001" max="@sip.TotalUnitsHeld" name="UnitsToRedeem" id="unitsToRedeemInput-@sipSafeId"
+                                                   placeholder="e.g. 10.5000" oninput="recalcRedemption('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <small class="text-muted">Max: @sip.TotalUnitsHeld.ToString("N4") units</small>
+                                        </div>
+                                        <div class="col-md-6 d-none" id="amountToRedeemCol-@sipSafeId">
+                                            <label class="form-label fw-semibold">Gross Amount to Redeem (₹) <span class="text-danger">*</span></label>
+                                            <input class="form-control" type="number" step="0.01" min="0.01" name="GrossAmountToRedeem" id="amountToRedeemInput-@sipSafeId"
+                                                   placeholder="e.g. 25000.00" oninput="recalcRedemption('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                            <small class="text-muted">Units will be computed = Amount ÷ NAV</small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">Redemption NAV (₹) <span class="text-danger">*</span></label>
+                                        <input class="form-control fw-bold" type="number" step="0.0001" min="0.0001" name="RedemptionNAV" id="redNavInput-@sipSafeId"
+                                               value="@latestNavVal.ToString("F4")" required oninput="recalcRedemption('@sipSafeId', @sip.TotalUnitsHeld, @sip.AverageCostPerUnit, @sip.RemainingCostBasis)" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">NAV / Redemption Date <span class="text-danger">*</span></label>
+                                        <input class="form-control" type="date" name="NAVDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                    </div>
+                                </div>
+
+                                <!-- Live Financial Preview Banner -->
+                                <div class="card p-3 mb-3 border-2 border-primary bg-light" id="redBanner-@sipSafeId">
+                                    <h6 class="fw-bold text-dark mb-2"><i class="bi bi-calculator me-1"></i>Redemption Summary Preview:</h6>
+                                    <div class="row g-2 text-center">
+                                        <div class="col-md-3">
+                                            <small class="text-muted d-block">Units Redeemed</small>
+                                            <strong class="fs-6 text-dark" id="previewUnitsRedeemed-@sipSafeId">0.0000</strong>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted d-block">Gross Proceeds</small>
+                                            <strong class="fs-6 text-success" id="previewGrossProceeds-@sipSafeId">₹ 0.00</strong>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted d-block">Cost Basis Sold</small>
+                                            <strong class="fs-6 text-dark" id="previewCostBasis-@sipSafeId">₹ 0.00</strong>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted d-block">Realised Profit / Loss</small>
+                                            <strong class="fs-6 text-success" id="previewRealisedPl-@sipSafeId">₹ 0.00</strong>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Receive Money Into Cash / Bank Account <span class="text-danger">*</span></label>
+                                    <select class="form-select" name="CashAccountId" required>
+                                        @foreach (var acc in Model.AvailableAccounts)
+                                        {
+                                            <!option value="@acc.Id" @(acc.Id == sip.CashAccountId ? "selected" : "")>
+                                                @acc.Name (@acc.AccountType)
+                                            </!option>
+                                        }
+                                    </select>
+                                    <small class="text-muted">Total gross redemption proceeds will be credited directly to this account.</small>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label fw-semibold">Notes (Optional)</label>
+                                    <input class="form-control" name="Notes" placeholder="e.g. Profit booking, emergency redemption" maxlength="1000" />
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-warning text-dark fw-semibold"><i class="bi bi-check2-circle"></i> Confirm Redemption</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- 4. SIP History Modal (Installments, Redemptions, Modifications) -->
+        <div class="modal fade" id="sipHistoryModal-@sipSafeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-xl">
+                <div class="modal-content">
+                    <div class="modal-header bg-light">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-clock-history text-info me-2"></i>SIP Audit History: @sip.SchemeName
+                            <span class="badge bg-secondary-subtle text-secondary ms-1">@sip.FundName</span>
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <ul class="nav nav-tabs mb-3" id="sipHistTabs-@sipSafeId" role="tablist">
+                            <li class="nav-item">
+                                <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#sipInstPane-@sipSafeId" type="button">
+                                    <i class="bi bi-calendar-check me-1"></i> Installments (@sip.Installments.Count)
+                                </button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#sipRedPane-@sipSafeId" type="button">
+                                    <i class="bi bi-cash-coin me-1"></i> Redemptions (@sip.Redemptions.Count)
+                                </button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#sipModPane-@sipSafeId" type="button">
+                                    <i class="bi bi-pencil-square me-1"></i> Modification History (@sip.Modifications.Count)
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="tab-content">
+                            <!-- Tab 1: Installments -->
+                            <div class="tab-pane fade show active" id="sipInstPane-@sipSafeId">
+                                @if (sip.Installments.Count == 0)
+                                {
+                                    <p class="text-muted small">No installments generated yet.</p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>#</th>
+                                                    <th>Scheduled Date</th>
+                                                    <th>Payment Date</th>
+                                                    <th>Amount</th>
+                                                    <th>Applicable NAV</th>
+                                                    <th>Units Allocated</th>
+                                                    <th>Account</th>
+                                                    <th>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var inst in sip.Installments.OrderBy(i => i.InstallmentNumber))
+                                                {
+                                                    <tr>
+                                                        <td><strong>#@inst.InstallmentNumber</strong></td>
+                                                        <td>@inst.ScheduledDate.ToString("dd MMM yyyy")</td>
+                                                        <td>@(inst.PaymentDate.HasValue ? inst.PaymentDate.Value.ToString("dd MMM yyyy") : "—")</td>
+                                                        <td class="fw-bold">₹ @inst.InvestmentAmount.ToString("N2")</td>
+                                                        <td>@(inst.ApplicableNAV.HasValue ? $"₹ {inst.ApplicableNAV.Value:N4}" : "—")</td>
+                                                        <td class="fw-bold text-success">@(inst.UnitsPurchased.HasValue ? $"{inst.UnitsPurchased.Value:N4} units" : "—")</td>
+                                                        <td>@(inst.CashAccount?.Name ?? "Cash Account")</td>
+                                                        <td>
+                                                            @if (inst.PaymentStatus == InstallmentStatuses.Paid)
+                                                            {
+                                                                <span class="badge bg-success">Paid</span>
+                                                            }
+                                                            else if (inst.PaymentStatus == InstallmentStatuses.Due)
+                                                            {
+                                                                <span class="badge bg-warning text-dark">Due</span>
+                                                            }
+                                                            else if (inst.PaymentStatus == InstallmentStatuses.Cancelled)
+                                                            {
+                                                                <span class="badge bg-secondary">Cancelled</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge bg-light text-secondary border">Scheduled</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Tab 2: Redemptions -->
+                            <div class="tab-pane fade" id="sipRedPane-@sipSafeId">
+                                @if (sip.Redemptions.Count == 0)
+                                {
+                                    <p class="text-muted small">No redemptions recorded for this SIP.</p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Date</th>
+                                                    <th>Type</th>
+                                                    <th>Units Redeemed</th>
+                                                    <th>Redemption NAV</th>
+                                                    <th>Gross Proceeds</th>
+                                                    <th>Cost Basis</th>
+                                                    <th>Realised P/L</th>
+                                                    <th>Credited Account</th>
+                                                    <th>Notes</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var red in sip.Redemptions.OrderByDescending(r => r.RedemptionDate))
+                                                {
+                                                    <tr>
+                                                        <td>@red.RedemptionDate.ToString("dd MMM yyyy")</td>
+                                                        <td><span class="badge @(red.RedemptionType == RedemptionTypes.Full ? "bg-danger" : "bg-warning text-dark")">@red.RedemptionType</span></td>
+                                                        <td class="fw-bold text-primary">@red.UnitsRedeemed.ToString("N4") units</td>
+                                                        <td>₹ @red.RedemptionNAV.ToString("N4")</td>
+                                                        <td class="fw-bold text-success">₹ @red.GrossProceeds.ToString("N2")</td>
+                                                        <td>₹ @red.CostBasis.ToString("N2")</td>
+                                                        <td>
+                                                            <span class="badge @(red.RealisedProfitLoss >= 0 ? "bg-success-subtle text-success border-success-subtle" : "bg-danger-subtle text-danger border-danger-subtle")">
+                                                                @(red.RealisedProfitLoss >= 0 ? "+" : "")₹ @red.RealisedProfitLoss.ToString("N2")
+                                                            </span>
+                                                        </td>
+                                                        <td>@(red.CashAccount?.Name ?? "Cash Account")</td>
+                                                        <td class="text-muted small">@(string.IsNullOrEmpty(red.Notes) ? "—" : red.Notes)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Tab 3: Modifications -->
+                            <div class="tab-pane fade" id="sipModPane-@sipSafeId">
+                                @if (sip.Modifications.Count == 0)
+                                {
+                                    <p class="text-muted small">No modifications recorded. Monthly installment is operating at initial amount ₹@sip.MonthlyInstallmentAmount.ToString("N2").</p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Changed On</th>
+                                                    <th>Effective Date</th>
+                                                    <th>Previous SIP Amount</th>
+                                                    <th>New SIP Amount</th>
+                                                    <th>Funding Account Change</th>
+                                                    <th>Notes</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var mod in sip.Modifications.OrderByDescending(m => m.ModificationDate))
+                                                {
+                                                    <tr>
+                                                        <td>@mod.ModificationDate.ToString("dd MMM yyyy HH:mm")</td>
+                                                        <td class="fw-semibold">@mod.EffectiveDate.ToString("dd MMM yyyy")</td>
+                                                        <td class="text-muted">₹ @mod.PreviousAmount.ToString("N2")</td>
+                                                        <td class="fw-bold text-success">₹ @mod.NewAmount.ToString("N2")</td>
+                                                        <td>
+                                                            @if (mod.PreviousCashAccountId != mod.NewCashAccountId && mod.NewCashAccount != null)
+                                                            {
+                                                                <span>@(mod.PreviousCashAccount?.Name ?? "Account") <i class="bi bi-arrow-right"></i> @mod.NewCashAccount.Name</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="text-muted">Unchanged</span>
+                                                            }
+                                                        </td>
+                                                        <td class="text-muted small">@(string.IsNullOrEmpty(mod.Notes) ? "—" : mod.Notes)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Delete SIP Modal -->
+        <div class="modal fade" id="deleteSipModal-@sip.Id" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-body p-4 text-center">
+                        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 60px; height: 60px;">
+                            <i class="bi bi-trash3-fill fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Delete Mutual Fund SIP?</h5>
+                        <p class="text-secondary small mb-3">
+                            Are you sure you want to delete <strong>@sip.FundName - @sip.SchemeName</strong>?
+                        </p>
+                        <div class="alert alert-warning text-start small mb-4 p-2 px-3 rounded">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            This will remove the SIP schedule, installment records, and modification history.
+                        </div>
+                        <div class="d-flex justify-content-center gap-2">
+                            <button type="button" class="btn btn-light px-3" data-bs-dismiss="modal">Keep SIP</button>
+                            <form asp-controller="MutualFundSips" asp-action="DeleteSip" asp-route-id="@sip.Id" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-danger px-3">
+                                    <i class="bi bi-trash-fill"></i> Delete SIP
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }

@@ -1,90 +1,542 @@
 @model SpendSmart.Models.DashboardViewModel
-@{ ViewData["Title"] = "Dashboard"; }
+@{ 
+    ViewData["Title"] = "Dashboard"; 
+    var maxChartAmount = Model.MonthlyTotals.Count > 0 
+        ? Math.Max(1m, Model.MonthlyTotals.Max(m => Math.Max(m.Income, m.Expense))) 
+        : 1m;
+}
 
-<div class="dashboard-header">
+<style>
+    .dashboard-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1.25rem;
+        margin-bottom: 1.5rem;
+    }
+    @@media (max-width: 992px) {
+        .dashboard-summary-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    @@media (max-width: 576px) {
+        .dashboard-summary-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .banking-card {
+        background: #ffffff;
+        border: 1px solid var(--line, #e2e8f0);
+        border-radius: 16px;
+        padding: 1.35rem;
+        position: relative;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        text-decoration: none;
+        color: inherit;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 145px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+    }
+    .banking-card:hover, .banking-card:focus {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 25px rgba(15, 118, 110, 0.08);
+        border-color: #cbd5e1;
+        color: inherit;
+    }
+    .banking-card-clickable {
+        cursor: pointer;
+    }
+    .banking-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.75rem;
+    }
+    .banking-card-label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #64748b;
+    }
+    .banking-card-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+    }
+    .banking-card-amount {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        line-height: 1.15;
+        margin-bottom: 0.35rem;
+    }
+    .banking-card-sub {
+        font-size: 0.8rem;
+        color: #94a3b8;
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    /* Colors */
+    .icon-balance { background: #e6f6f4; color: #0f766e; }
+    .icon-income { background: #dcfce7; color: #16a34a; }
+    .icon-expense { background: #fee2e2; color: #dc2626; }
+    .icon-invest { background: #f3e8ff; color: #7e22ce; }
+
+    .chart-bar-container {
+        display: flex;
+        align-items: flex-end;
+        gap: 0.35rem;
+        height: 130px;
+        padding-top: 10px;
+    }
+    .chart-col {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100%;
+        justify-content: flex-end;
+    }
+    .chart-bars-wrap {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        width: 100%;
+        height: 100px;
+        justify-content: center;
+    }
+    .chart-bar-income {
+        background: #10b981;
+        border-radius: 4px 4px 0 0;
+        width: 14px;
+        transition: height 0.3s ease;
+    }
+    .chart-bar-expense {
+        background: #ef4444;
+        border-radius: 4px 4px 0 0;
+        width: 14px;
+        transition: height 0.3s ease;
+    }
+    .chart-label {
+        font-size: 0.72rem;
+        color: #64748b;
+        margin-top: 6px;
+        text-align: center;
+        white-space: nowrap;
+    }
+</style>
+
+<!-- Top Dashboard Header with Period Selector & Actions -->
+<div class="dashboard-header d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
     <div>
-        <span class="eyebrow"><i class="bi bi-house"></i> Welcome, @User.Identity?.Name</span>
-        <h1>Money overview</h1>
-        <p class="muted">Track your financial pulse, automatic recurring expenses, and activity from one simple place.</p>
+        <span class="eyebrow"><i class="bi bi-person-circle"></i> Welcome, @User.Identity?.Name</span>
+        <h1 class="mb-1">Financial Dashboard</h1>
+        <p class="muted mb-0">A simple, clean summary of your personal finances and accounts.</p>
     </div>
-    <div class="d-flex gap-2">
-        <a class="btn btn-outline-secondary" asp-controller="RecurringTransactions" asp-action="Index"><i class="bi bi-arrow-repeat"></i> Recurring payments</a>
-        <a class="btn btn-primary" asp-controller="Transactions" asp-action="Index"><i class="bi bi-plus-lg"></i> Add transaction</a>
+    
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Period Selector (Section 6) -->
+        <form method="get" asp-action="Index" class="d-inline-flex align-items-center gap-2 m-0">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white text-muted border-end-0 rounded-start-pill ps-3">
+                    <i class="bi bi-calendar3"></i>
+                </span>
+                <select name="period" class="form-select form-select-sm fw-semibold bg-white border-start-0 rounded-end-pill pe-4 shadow-sm" onchange="this.form.submit()" style="cursor: pointer;">
+                    <option value="this-month" selected="@(Model.SelectedPeriod == "this-month")">This Month</option>
+                    <option value="last-month" selected="@(Model.SelectedPeriod == "last-month")">Last Month</option>
+                    <option value="last-3-months" selected="@(Model.SelectedPeriod == "last-3-months")">Last 3 Months</option>
+                    <option value="this-year" selected="@(Model.SelectedPeriod == "this-year")">This Year</option>
+                </select>
+            </div>
+        </form>
+
+        <a class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm" href="/Wallets?action=add-bank" title="Add a bank or savings account">
+            <i class="bi bi-bank me-1"></i> Add bank
+        </a>
+        <a class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm" href="/Wallets?action=cash-in-hand" title="Count your cash and correct the balance">
+            <i class="bi bi-cash-stack me-1"></i> Cash in hand
+        </a>
+        <a class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" asp-controller="Transactions" asp-action="Index">
+            <i class="bi bi-plus-lg me-1"></i> Add transaction
+        </a>
     </div>
 </div>
 
+<!-- Smart Alerts Banner (Dismissible) -->
 @if (Model.Alerts.Count > 0)
 {
-    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%); border-left: 4px solid #0284c7 !important;">
-        <div class="card-body p-3">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="fw-semibold text-primary d-flex align-items-center gap-2">
-                    <i class="bi bi-bell-fill text-primary"></i> Smart Alerts & Notifications
-                </span>
-                @if (Model.Alerts.Count > 1)
-                {
-                    <form asp-action="DismissAllAlerts" method="post" class="m-0">
-                        <button type="submit" class="btn btn-sm btn-link text-decoration-none p-0 text-muted">Clear all</button>
-                    </form>
-                }
-            </div>
-            <div class="d-flex flex-column gap-2">
-                @foreach (var alert in Model.Alerts)
-                {
-                    <div class="d-flex align-items-center justify-content-between bg-white p-2 px-3 rounded shadow-sm">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-success-subtle text-success p-1 px-2"><i class="bi bi-check-circle-fill"></i> Auto-Posted</span>
-                            <div>
-                                <span class="fw-medium text-dark">@alert.Title</span> — 
-                                <span class="text-secondary small">@alert.Message</span>
-                                <small class="text-muted ms-2">(@alert.CreatedAt.ToString("dd MMM, hh:mm tt"))</small>
-                            </div>
-                        </div>
-                        <form asp-action="DismissAlert" method="post" class="m-0 ms-2">
-                            <input type="hidden" name="id" value="@alert.Id" />
-                            <button type="submit" class="btn btn-sm btn-link text-muted p-0" title="Dismiss alert"><i class="bi bi-x-lg"></i></button>
-                        </form>
+    <div class="alert alert-light border border-info-subtle shadow-sm p-3 mb-4 rounded-3 d-flex flex-column gap-2" role="alert">
+        <div class="d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-primary d-flex align-items-center gap-2 small">
+                <i class="bi bi-bell-fill text-primary"></i> Notifications & Budget Alerts (@Model.Alerts.Count)
+            </span>
+            @if (Model.Alerts.Count > 1)
+            {
+                <form asp-action="DismissAllAlerts" method="post" class="m-0">
+                    <button type="submit" class="btn btn-sm btn-link text-decoration-none p-0 text-muted small">Clear all</button>
+                </form>
+            }
+        </div>
+        <div class="d-flex flex-column gap-2 mt-1">
+            @foreach (var alert in Model.Alerts)
+            {
+                <div class="d-flex align-items-center justify-content-between bg-white p-2 px-3 rounded border">
+                    <div class="small">
+                        <strong class="text-dark">@alert.Title</strong> — 
+                        <span class="text-secondary">@alert.Message</span>
                     </div>
-                }
+                    <form asp-action="DismissAlert" method="post" class="m-0 ms-2">
+                        <input type="hidden" name="id" value="@alert.Id" />
+                        <button type="submit" class="btn btn-sm btn-link text-muted p-0" title="Dismiss alert"><i class="bi bi-x-lg"></i></button>
+                    </form>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<!-- New User Setup Banner (Section: Cash in Hand & Bank Setup) -->
+@if (Model.Accounts.Count == 0)
+{
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 text-dark" style="background: linear-gradient(135deg, #e6f6f4 0%, #f0fdf4 100%); border-left: 5px solid #0f766e !important;">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <span class="badge bg-white text-teal border border-teal-subtle mb-2 px-3 py-1 fw-semibold">
+                    <i class="bi bi-stars text-warning me-1"></i> Quick Setup for New Users
+                </span>
+                <h3 class="fw-bold text-dark mb-1">Set Up Your Bank & Cash in Hand</h3>
+                <p class="text-secondary mb-0" style="max-width: 650px;">
+                    Add your bank account to track deposits, and enter any physical cash you already had before joining SpendSmart. Your starting cash is never counted as an income transaction, giving you clean funds to spend on your expenses.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary rounded-pill px-3 shadow-sm fw-semibold" href="/Wallets?action=add-bank">
+                    <i class="bi bi-bank me-1"></i> Add Bank Account
+                </a>
+                <a class="btn btn-outline-success bg-white rounded-pill px-3 shadow-sm fw-semibold" href="/Wallets?action=cash-in-hand">
+                    <i class="bi bi-cash-stack me-1"></i> Enter cash in hand
+                </a>
             </div>
         </div>
     </div>
 }
 
-<div class="dashboard-grid dashboard-grid-three">
-    <div class="stat-card"><i class="bi bi-wallet2 stat-icon"></i><span class="stat-label">Total balance</span><h2>₹ @Model.Balance.ToString("N2")</h2><span class="muted">Income minus expense</span></div>
-    <div class="stat-card income-card"><i class="bi bi-arrow-down-left stat-icon"></i><span class="stat-label">Income</span><h2>₹ @Model.Income.ToString("N2")</h2><span class="muted">This month</span></div>
-    <div class="stat-card expense-card"><i class="bi bi-arrow-up-right stat-icon"></i><span class="stat-label">Expense</span><h2>₹ @Model.Expense.ToString("N2")</h2><span class="muted">This month</span></div>
+<!-- MAIN DASHBOARD: EXACTLY FOUR SUMMARY CARDS -->
+<div class="dashboard-summary-grid">
+    <!-- Card 1: Total Balance (Clickable: Opens Account Details Modal) -->
+    <div class="banking-card banking-card-clickable" 
+         data-bs-toggle="modal" 
+         data-bs-target="#accountDetailsModal"
+         role="button" 
+         tabindex="0"
+         title="Click to view detailed account balances">
+        <div>
+            <div class="banking-card-top">
+                <span class="banking-card-label">Total Balance</span>
+                <span class="banking-card-icon icon-balance"><i class="bi bi-wallet2"></i></span>
+            </div>
+            <div class="banking-card-amount text-dark">
+                ₹ @Model.AvailableCash.ToString("N2")
+            </div>
+        </div>
+        <div class="banking-card-sub text-muted">
+            <i class="bi bi-check-circle-fill text-success" style="font-size: 0.75rem;"></i>
+            <span>Across @(Model.TotalAccountsCount == 0 ? "0 accounts" : $"{Model.TotalAccountsCount} account{(Model.TotalAccountsCount == 1 ? "" : "s")}") · Details &rarr;</span>
+        </div>
+    </div>
+
+    <!-- Card 2: Income (Clickable: Opens Income-filtered Transactions) -->
+    <a class="banking-card" 
+       asp-controller="Transactions" 
+       asp-action="Index" 
+       asp-route-type="Income" 
+       asp-route-period="@Model.SelectedPeriod"
+       title="Click to view income transactions">
+        <div>
+            <div class="banking-card-top">
+                <span class="banking-card-label">Income</span>
+                <span class="banking-card-icon icon-income"><i class="bi bi-arrow-down-left"></i></span>
+            </div>
+            <div class="banking-card-amount text-success">
+                ₹ @Model.Income.ToString("N2")
+            </div>
+        </div>
+        <div class="banking-card-sub text-muted">
+            <i class="bi bi-calendar-check text-muted" style="font-size: 0.75rem;"></i>
+            <span>@Model.SelectedPeriodLabel · View &rarr;</span>
+        </div>
+    </a>
+
+    <!-- Card 3: Expenses (Clickable: Opens Expense-filtered Transactions) -->
+    <a class="banking-card" 
+       asp-controller="Transactions" 
+       asp-action="Index" 
+       asp-route-type="Expense" 
+       asp-route-period="@Model.SelectedPeriod"
+       title="Click to view expense transactions">
+        <div>
+            <div class="banking-card-top">
+                <span class="banking-card-label">Expenses</span>
+                <span class="banking-card-icon icon-expense"><i class="bi bi-arrow-up-right"></i></span>
+            </div>
+            <div class="banking-card-amount text-danger">
+                ₹ @Model.Expense.ToString("N2")
+            </div>
+        </div>
+        <div class="banking-card-sub text-muted">
+            <i class="bi bi-tag text-muted" style="font-size: 0.75rem;"></i>
+            <span>@Model.SelectedPeriodLabel · View &rarr;</span>
+        </div>
+    </a>
+
+    <!-- Card 4: Investments (Clickable: Opens Portfolio Page) -->
+    <a class="banking-card" 
+       asp-controller="Investments" 
+       asp-action="Index"
+       title="Click to view investments & portfolio">
+        <div>
+            <div class="banking-card-top">
+                <span class="banking-card-label">Investments</span>
+                <span class="banking-card-icon icon-invest"><i class="bi bi-graph-up-arrow"></i></span>
+            </div>
+            <div class="banking-card-amount text-dark">
+                ₹ @Model.CurrentPortfolioValue.ToString("N2")
+            </div>
+        </div>
+        <div class="banking-card-sub text-muted">
+            <i class="bi bi-pie-chart text-muted" style="font-size: 0.75rem;"></i>
+            <span>Portfolio value · View &rarr;</span>
+        </div>
+    </a>
 </div>
 
-@if (Model.UpcomingRecurring.Count > 0)
-{
-    <div class="demo-panel mt-3">
-        <div class="panel-heading">
-            <h3 class="d-flex align-items-center gap-2"><i class="bi bi-calendar-event text-primary"></i> Upcoming recurring bills (Next 7 days)</h3>
-            <a class="small-link" asp-controller="RecurringTransactions" asp-action="Index">Manage payments</a>
+<!-- SECTION 3: MONTHLY INCOME VS EXPENSES CHART & SPENDING BREAKDOWN -->
+<div class="row g-3 mb-4">
+    <!-- Monthly Income vs Expense Bar Chart -->
+    <div class="col-lg-8">
+        <div class="card border shadow-sm rounded-3 p-3 h-100 bg-white">
+            <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                <div>
+                    <h5 class="mb-0 fw-bold fs-6">Income vs Expenses</h5>
+                    <span class="text-muted small">6-Month financial flow comparison</span>
+                </div>
+                <div class="d-flex align-items-center gap-3 small">
+                    <span class="d-flex align-items-center gap-1 text-success fw-medium">
+                        <span class="d-inline-block rounded-circle" style="width: 8px; height: 8px; background: #10b981;"></span> Income
+                    </span>
+                    <span class="d-flex align-items-center gap-1 text-danger fw-medium">
+                        <span class="d-inline-block rounded-circle" style="width: 8px; height: 8px; background: #ef4444;"></span> Expenses
+                    </span>
+                </div>
+            </div>
+
+            @if (Model.MonthlyTotals.All(m => m.Income == 0 && m.Expense == 0))
+            {
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-bar-chart-line fs-2 d-block mb-2 text-secondary"></i>
+                    <p class="small mb-0">No transaction activity recorded in the past 6 months.</p>
+                </div>
+            }
+            else
+            {
+                <div class="chart-bar-container">
+                    @foreach (var m in Model.MonthlyTotals)
+                    {
+                        var incPct = maxChartAmount > 0 ? (m.Income / maxChartAmount * 100) : 0;
+                        var expPct = maxChartAmount > 0 ? (m.Expense / maxChartAmount * 100) : 0;
+                        <div class="chart-col">
+                            <div class="chart-bars-wrap" title="@m.Label: Income ₹ @m.Income.ToString("N0") | Expenses ₹ @m.Expense.ToString("N0")">
+                                <div class="chart-bar-income" style="height: @Math.Max(4, incPct)%;"></div>
+                                <div class="chart-bar-expense" style="height: @Math.Max(4, expPct)%;"></div>
+                            </div>
+                            <span class="chart-label">@m.Label.Split(' ')[0]</span>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex justify-content-between text-muted small mt-2 pt-2 border-top" style="font-size: 0.75rem;">
+                    <span>Period Net: <strong class="@(Model.Balance >= 0 ? "text-success" : "text-danger")">@(Model.Balance >= 0 ? "+" : "") ₹ @Model.Balance.ToString("N2")</strong></span>
+                    <span>Max Monthly: ₹ @maxChartAmount.ToString("N0")</span>
+                </div>
+            }
         </div>
-        <div class="row g-2 mt-1">
+    </div>
+
+    <!-- Spending by Category (Selected Period) -->
+    <div class="col-lg-4">
+        <div class="card border shadow-sm rounded-3 p-3 h-100 bg-white">
+            <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                <h5 class="mb-0 fw-bold fs-6">Expense Breakdown</h5>
+                <span class="badge bg-light text-muted border small">@Model.SelectedPeriodLabel</span>
+            </div>
+
+            @if (Model.ExpenseByCategory.Count == 0)
+            {
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-tag fs-2 d-block mb-2 text-secondary"></i>
+                    <p class="small mb-0">No expenses recorded for @Model.SelectedPeriodLabel.ToLower().</p>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-2" style="max-height: 165px; overflow-y: auto;">
+                    @foreach (var cat in Model.ExpenseByCategory.Take(5))
+                    {
+                        var pct = Model.Expense > 0 ? (cat.Amount / Model.Expense * 100) : 0;
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-medium text-dark text-truncate" style="max-width: 140px;">@cat.Category</span>
+                                <span class="fw-semibold text-secondary">₹ @cat.Amount.ToString("N0") <small class="text-muted">(@pct.ToString("N0")%)</small></span>
+                            </div>
+                            <div class="progress" style="height: 6px; background-color: #f1f5f9;">
+                                <div class="progress-bar" role="progressbar" style="width: @pct%; background-color: @cat.Color;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- SECTION 4: COMPACT RECENT TRANSACTIONS LIST -->
+<div class="card border shadow-sm rounded-3 p-3 mb-4 bg-white">
+    <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+        <div>
+            <h5 class="mb-0 fw-bold fs-6">Recent Transactions</h5>
+            <span class="text-muted small">Your latest cash, banking, and investment activities</span>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary py-1 px-3 rounded-pill small" asp-controller="Transactions" asp-action="Index">
+            View all &rarr;
+        </a>
+    </div>
+
+    @if (Model.RecentTransactions.Count == 0)
+    {
+        <div class="text-center py-4 text-muted">
+            <i class="bi bi-journal-check fs-2 text-secondary d-block mb-2"></i>
+            <strong class="d-block text-dark small">No transactions recorded yet</strong>
+            <p class="text-muted small mb-2">Start tracking by recording your first income or expense.</p>
+            <a class="btn btn-sm btn-primary rounded-pill px-3" asp-controller="Transactions" asp-action="Index">
+                <i class="bi bi-plus-lg me-1"></i> Add Transaction
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-2">
+            @foreach (var tx in Model.RecentTransactions)
+            {
+                <a class="transaction-row text-decoration-none text-reset p-2 px-3 rounded border border-light-subtle d-flex align-items-center justify-content-between" 
+                   asp-controller="Transactions" 
+                   asp-action="Details" 
+                   asp-route-id="@tx.Id"
+                   style="transition: background 0.15s ease;">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="tx-icon m-0" style="width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: @(TransactionTypes.IsInflow(tx.Type) ? "#dcfce7" : (tx.Type == "Investment" ? "#f3e8ff" : "#fee2e2")); color: @(TransactionTypes.IsInflow(tx.Type) ? "#16a34a" : (tx.Type == "Investment" ? "#7e22ce" : "#dc2626"));">
+                            <i class="bi @(TransactionTypes.IsTransfer(tx.Type) ? "bi-arrow-left-right" : TransactionTypes.IsAdjustment(tx.Type) ? "bi-check2-square" : TransactionTypes.IsInflow(tx.Type) ? "bi-arrow-down-left" : (tx.Type == "Investment" ? "bi-graph-up" : "bi-arrow-up-right"))"></i>
+                        </span>
+                        <div>
+                            <div class="fw-semibold text-dark small d-flex align-items-center gap-1">
+                                <span>@tx.Description</span>
+                                @if (tx.Type == "Investment")
+                                {
+                                    <span class="badge bg-purple-subtle text-purple border" style="font-size: 0.65rem;">Investment</span>
+                                }
+                                else if (tx.RecurringTransactionId != null || tx.Remarks.Contains("recurring", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="badge bg-info-subtle text-info-emphasis border" style="font-size: 0.65rem;">Recurring</span>
+                                }
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">
+                                @tx.Category.Name · @(tx.CashAccount?.Name ?? "Cash Wallet") · @tx.TransactionDate.ToString("dd MMM yyyy")
+                            </small>
+                        </div>
+                    </div>
+                    <span class="fw-bold @(TransactionTypes.IsInflow(tx.Type) ? "text-success" : "text-dark")" style="font-family: 'Space Grotesk', sans-serif;">
+                        @(TransactionTypes.IsInflow(tx.Type) ? "+" : "-") ₹ @tx.Amount.ToString("N2")
+                    </span>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+<!-- SECTION 5: SMALL UPCOMING PAYMENTS (ONLY IF USEFUL) -->
+@if (Model.UpcomingRecurring.Count > 0 || Model.UpcomingRDInstallments.Count > 0 || Model.UpcomingFDMaturities.Count > 0)
+{
+    <div class="card border shadow-sm rounded-3 p-3 mb-3 bg-white">
+        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+            <div>
+                <h5 class="mb-0 fw-bold fs-6"><i class="bi bi-clock-history text-primary me-2"></i>Upcoming Payments & Events</h5>
+                <span class="text-muted small">Due in the next 7 to 30 days</span>
+            </div>
+            <a class="small text-decoration-none" asp-controller="Calendar" asp-action="Index">Money Calendar &rarr;</a>
+        </div>
+
+        <div class="row g-2">
             @foreach (var bill in Model.UpcomingRecurring)
             {
                 var isDueToday = bill.NextDueDate.Date == DateTime.Today;
                 <div class="col-md-6 col-lg-4">
-                    <div class="p-3 border rounded bg-light-subtle d-flex align-items-center justify-content-between">
+                    <div class="p-2 px-3 border rounded bg-light-subtle d-flex align-items-center justify-content-between">
                         <div>
-                            <div class="fw-semibold">@bill.Name</div>
-                            <small class="text-muted">@bill.Category.Name · @bill.Frequency</small>
-                            <div class="small mt-1">
-                                @if (isDueToday)
-                                {
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-clock-fill"></i> Due Today</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary-subtle text-secondary">Due @bill.NextDueDate.ToString("dd MMM")</span>
-                                }
+                            <div class="fw-semibold small text-dark">@bill.Name</div>
+                            <small class="text-muted" style="font-size: 0.72rem;">@bill.Category.Name · @bill.Frequency</small>
+                            <div class="mt-1">
+                                <span class="badge @(isDueToday ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")" style="font-size: 0.68rem;">
+                                    @(isDueToday ? "Due Today" : $"Due {bill.NextDueDate:dd MMM}")
+                                </span>
                             </div>
                         </div>
-                        <strong class="text-primary fs-6">₹ @bill.Amount.ToString("N2")</strong>
+                        <strong class="text-dark small">₹ @bill.Amount.ToString("N2")</strong>
+                    </div>
+                </div>
+            }
+
+            @foreach (var rdInst in Model.UpcomingRDInstallments)
+            {
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-2 px-3 border rounded bg-light-subtle d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="fw-semibold small text-dark">RD: @rdInst.RecurringDeposit.Name</div>
+                            <small class="text-muted" style="font-size: 0.72rem;">Inst #@rdInst.InstallmentNumber</small>
+                            <div class="mt-1">
+                                <span class="badge bg-info-subtle text-info border" style="font-size: 0.68rem;">Due @rdInst.DueDate.ToString("dd MMM")</span>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <strong class="text-dark small d-block">₹ @rdInst.Amount.ToString("N2")</strong>
+                            <a asp-controller="Investments" asp-action="Index" class="btn btn-xs btn-outline-success py-0 px-2 mt-1" style="font-size: 0.7rem;">Pay</a>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @foreach (var fd in Model.UpcomingFDMaturities)
+            {
+                <div class="col-md-6 col-lg-4">
+                    <div class="p-2 px-3 border rounded bg-light-subtle d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="fw-semibold small text-dark">FD: @fd.Name</div>
+                            <small class="text-muted" style="font-size: 0.72rem;">@fd.AnnualInterestRate% p.a.</small>
+                            <div class="mt-1">
+                                <span class="badge bg-success-subtle text-success border" style="font-size: 0.68rem;">Matures @fd.MaturityDate.ToString("dd MMM")</span>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <strong class="text-success small d-block">₹ @fd.ExpectedMaturityAmount.ToString("N2")</strong>
+                            <a asp-controller="Investments" asp-action="Index" class="btn btn-xs btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.7rem;">Redeem</a>
+                        </div>
                     </div>
                 </div>
             }
@@ -92,33 +544,130 @@
     </div>
 }
 
-<div class="dashboard-lower mt-3">
-    <section class="demo-panel"><div class="panel-heading"><h3>Income insights</h3><span class="insight-badge income-badge">By percentage</span></div>
-        @if (Model.IncomeInsights.Count == 0) { <p class="muted">Add income to see the breakdown.</p> }
-        @foreach (var item in Model.IncomeInsights) { <div class="insight-row"><span class="insight-dot" style="background:@item.Color"></span><span class="tx-info">@item.Category<small>₹ @item.Amount.ToString("N2")</small></span><strong>@item.Percentage.ToString("N1")%</strong></div> }
-    </section>
-    <section class="demo-panel"><div class="panel-heading"><h3>Expense insights</h3><span class="insight-badge expense-badge">By percentage</span></div>
-        @if (Model.ExpenseInsights.Count == 0) { <p class="muted">Add expenses to see the breakdown.</p> }
-        @foreach (var item in Model.ExpenseInsights) { <div class="insight-row"><span class="insight-dot" style="background:@item.Color"></span><span class="tx-info">@item.Category<small>₹ @item.Amount.ToString("N2")</small></span><strong>@item.Percentage.ToString("N1")%</strong></div> }
-    </section>
-</div>
+<!-- ACCOUNT DETAILS MODAL (TRIGGERED BY CARD 1: TOTAL BALANCE) -->
+<div class="modal fade" id="accountDetailsModal" tabindex="-1" aria-labelledby="accountDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-light py-3 px-4 border-bottom">
+                <div>
+                    <h5 class="modal-title fw-bold text-dark mb-0" id="accountDetailsModalLabel">
+                        <i class="bi bi-wallet2 text-primary me-2"></i> Total Available Balance & Accounts
+                    </h5>
+                    <small class="text-muted">Breakdown of liquid funds across your active cash and bank accounts.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
 
-<section class="demo-panel mt-3"><div class="panel-heading"><h3>Recent transactions</h3><a class="small-link" asp-controller="Transactions" asp-action="Index">View all</a></div>
-@if (Model.RecentTransactions.Count == 0) { <div class="empty-state"><i class="bi bi-journal-check"></i><strong>No transactions yet</strong><p>Use Add transaction or setup a recurring payment to record entries.</p></div> }
-@foreach (var tx in Model.RecentTransactions) { 
-    <a class="transaction-row text-decoration-none" asp-controller="Transactions" asp-action="Details" asp-route-id="@tx.Id">
-        <span class="tx-icon"><i class="bi @(tx.Type == "Income" ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i></span>
-        <span class="tx-info">
-            <span class="d-flex align-items-center gap-1">
-                @tx.Description
-                @if (tx.RecurringTransactionId != null || tx.Remarks.Contains("recurring", StringComparison.OrdinalIgnoreCase))
+            <div class="modal-body p-4">
+                <!-- Authoritative Explanation Note (Section 4) -->
+                <div class="alert alert-light border border-secondary-subtle p-3 rounded-3 mb-3 d-flex align-items-start gap-2 text-muted small">
+                    <i class="bi bi-info-circle-fill text-primary fs-5 mt-0"></i>
+                    <div>
+                        <strong class="text-dark">Total Available Cash</strong> is the exact sum of available liquid balances across your cash wallets and bank accounts. Investment assets (FDs, RDs, Stocks) are tracked separately in Portfolio.
+                    </div>
+                </div>
+
+                <!-- Account Category Split Summary -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <div class="p-3 bg-light rounded-3 border text-center">
+                            <span class="text-muted small d-block mb-1">💵 Cash Wallet</span>
+                            <h4 class="fw-bold text-dark mb-0 fs-5">₹ @Model.CashWalletBalance.ToString("N2")</h4>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 bg-light rounded-3 border text-center">
+                            <span class="text-muted small d-block mb-1">🏦 Bank Accounts</span>
+                            <h4 class="fw-bold text-dark mb-0 fs-5">₹ @Model.BankAccountsBalance.ToString("N2")</h4>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 bg-primary-subtle text-primary-emphasis rounded-3 border border-primary-subtle text-center">
+                            <span class="small d-block mb-1 fw-semibold">💳 Total Available Cash</span>
+                            <h4 class="fw-bold mb-0 fs-5">₹ @Model.AvailableCash.ToString("N2")</h4>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Accounts Table -->
+                @if (Model.Accounts.Count == 0)
                 {
-                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;"><i class="bi bi-arrow-repeat"></i> Recurring</span>
+                    <div class="text-center py-4 text-muted">
+                        <i class="bi bi-bank fs-1 text-secondary d-block mb-2"></i>
+                        <strong class="d-block text-dark">No accounts added yet.</strong>
+                        <p class="small text-muted mb-3">Add a cash wallet or bank account to start tracking your balances.</p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2 mt-2">
+                            <a class="btn btn-sm btn-primary rounded-pill px-3" href="/Wallets?action=add-bank">
+                                <i class="bi bi-bank me-1"></i> Add Bank Account
+                            </a>
+                            <a class="btn btn-sm btn-outline-success rounded-pill px-3" href="/Wallets?action=cash-in-hand">
+                                <i class="bi bi-cash-stack me-1"></i> Enter cash in hand
+                            </a>
+                        </div>
+                    </div>
                 }
-            </span>
-            <small>@tx.Category.Name · @tx.TransactionDate.ToString("dd MMM yyyy")</small>
-        </span>
-        <span class="@(tx.Type == "Income" ? "trend-up" : "tx-amount")">@(tx.Type == "Income" ? "+" : "-") ₹ @tx.Amount.ToString("N2")</span>
-    </a> 
-}
-</section>
+                else
+                {
+                    <div class="table-responsive rounded-3 border">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-uppercase text-muted">
+                                <tr>
+                                    <th>Account Name</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Available Balance</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var acc in Model.Accounts)
+                                {
+                                    var symbol = acc.AccountType switch {
+                                        "Cash Wallet" => "💵",
+                                        "Digital Wallet" => "📱",
+                                        _ => "🏦"
+                                    };
+                                    <tr>
+                                        <td>
+                                            <span class="me-2 fs-5">@symbol</span>
+                                            <strong class="text-dark">@acc.Name</strong>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-light text-secondary border">@acc.AccountType</span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                                        </td>
+                                        <td class="text-end fw-bold @(acc.CurrentBalance < 0 ? "text-danger" : "text-dark")" style="font-family: 'Space Grotesk', sans-serif;">
+                                            ₹ @acc.CurrentBalance.ToString("N2")
+                                        </td>
+                                    </tr>
+                                }
+                                <tr class="table-light fw-bold">
+                                    <td colspan="3" class="text-dark">Total Liquid Cash Across Accounts</td>
+                                    <td class="text-end text-primary fs-6" style="font-family: 'Space Grotesk', sans-serif;">
+                                        ₹ @Model.AvailableCash.ToString("N2")
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer bg-light py-2 px-4 border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Close</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-outline-success" href="/Wallets?action=cash-in-hand" title="Count your cash and correct the balance">
+                        <i class="bi bi-cash-stack me-1"></i> Cash in Hand
+                    </a>
+                    <a class="btn btn-sm btn-outline-primary" href="/Wallets?action=add-bank" title="Add a bank account">
+                        <i class="bi bi-bank me-1"></i> Add Bank
+                    </a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-controller="Wallets" asp-action="Index">
+                        <i class="bi bi-gear me-1"></i> Manage in Accounts & Wallets
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

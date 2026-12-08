@@ -248,3 +248,97 @@
         box-shadow: 0 0 25px rgba(0,0,0,0.4);
     }
 }
+
+/* --------------------------------------------------------------------------
+   Dark mode: boxes that were staying white.
+   Bootstrap's .bg-white uses !important, and the dashboard's .banking-card sets
+   its own white background, so the dark rules above never reached them, while
+   .text-dark was turned light -> white text on a white box.
+   -------------------------------------------------------------------------- */
+[data-theme="dark"] .bg-white {
+    background-color: #111827 !important;
+    color: #e2e8f0;
+}
+[data-theme="dark"] .bg-white.border {
+    border-color: #1f2937 !important;
+}
+[data-theme="dark"] .form-select.bg-white,
+[data-theme="dark"] .form-control.bg-white,
+[data-theme="dark"] .input-group-text.bg-white,
+[data-theme="dark"] .input-group-text {
+    background-color: #1f2937 !important;
+    border-color: #374151 !important;
+    color: #f9fafb;
+}
+[data-theme="dark"] .banking-card {
+    background: #111827;
+    border-color: #1f2937;
+    color: #e2e8f0;
+}
+[data-theme="dark"] .icon-balance { background: rgba(20, 184, 166, .15); color: #2dd4bf; }
+[data-theme="dark"] .icon-income  { background: rgba(34, 197, 94, .15);  color: #4ade80; }
+[data-theme="dark"] .icon-expense { background: rgba(239, 68, 68, .15);  color: #f87171; }
+[data-theme="dark"] .icon-invest  { background: rgba(168, 85, 247, .15); color: #c084fc; }
+
+/* Light-coloured badges/chips keep dark text: .text-dark must stay dark on yellow, cyan, light or white backgrounds. */
+[data-theme="dark"] .bg-warning.text-dark,
+[data-theme="dark"] .bg-warning .text-dark,
+[data-theme="dark"] .bg-info.text-dark,
+[data-theme="dark"] .bg-info .text-dark,
+[data-theme="dark"] .text-bg-warning,
+[data-theme="dark"] .text-bg-info,
+[data-theme="dark"] .text-bg-light {
+    color: #111827 !important;
+}
+
+[data-theme="dark"] .avatar {
+    background: #134e4a;
+    color: #5eead4;
+}
+
+/* Table headers with .table-light (Bootstrap forces black text there) */
+[data-theme="dark"] .table-light,
+[data-theme="dark"] .table-light > tr > th,
+[data-theme="dark"] .table-light > tr > td,
+[data-theme="dark"] thead.table-light th {
+    --bs-table-bg: #1f2937;
+    --bs-table-color: #cbd5e1;
+    background-color: #1f2937 !important;
+    color: #cbd5e1 !important;
+    border-color: #374151;
+}
+
+/* FAQ accordion (Help Center). Bootstrap 5.1 has no --bs-accordion-* variables, so style the parts directly. */
+[data-theme="dark"] .accordion-item {
+    background-color: #111827;
+    border-color: #1f2937 !important;
+    color: #e2e8f0;
+}
+[data-theme="dark"] .accordion-button {
+    background-color: #111827;
+    color: #f9fafb;
+    box-shadow: none;
+}
+[data-theme="dark"] .accordion-button:not(.collapsed) {
+    background-color: #1f2937;
+    color: #5eead4;
+}
+[data-theme="dark"] .accordion-button::after {
+    filter: invert(1) brightness(1.6);
+}
+[data-theme="dark"] .accordion-body {
+    color: #cbd5e1;
+}
+
+/* Primary buttons: the brighter dark-mode teal made white button text hard to read; use the deeper teal */
+[data-theme="dark"] .btn-primary {
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #fff;
+}
+[data-theme="dark"] .btn-primary:hover,
+[data-theme="dark"] .btn-primary:focus {
+    background: #115e59;
+    border-color: #115e59;
+    color: #fff;
+}

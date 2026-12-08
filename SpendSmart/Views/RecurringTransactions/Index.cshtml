@@ -3,6 +3,7 @@
 @{ 
     ViewData["Title"] = "Recurring Payments"; 
     var categories = (IReadOnlyList<Category>)(ViewBag.Categories ?? Array.Empty<Category>());
+    var accounts = (IReadOnlyList<CashAccount>)(ViewBag.CashAccounts ?? Array.Empty<CashAccount>());
     var alerts = (IReadOnlyList<Alert>)(ViewBag.RecentAlerts ?? Array.Empty<Alert>());
 }
 
@@ -10,11 +11,11 @@
     <div>
         <span class="eyebrow"><i class="bi bi-arrow-repeat"></i> Automation & Scheduled Payments</span>
         <h1>Recurring payments</h1>
-        <p class="muted">Automate recurring expenses (such as House Rent, utilities, and subscriptions). SpendSmart monitors due dates and automatically records transactions and dashboard alerts.</p>
+        <p class="muted">Automate recurring expenses (such as House Rent, utilities, and subscriptions). SpendSmart monitors due dates, deducts from your designated bank/wallet, and automatically records transactions and alerts.</p>
     </div>
     <div class="d-flex align-items-center gap-2">
         <form asp-action="ProcessNow" method="post" class="m-0">
-            <button type="submit" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" title="Instantly run the scheduled background processor">
+            <button type="submit" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" title="Instantly check due dates and process due payments">
                 <i class="bi bi-lightning-charge-fill"></i> Check & Process Due Now
             </button>
         </form>
@@ -33,41 +34,82 @@
             <div class="empty-state">
                 <i class="bi bi-arrow-repeat"></i>
                 <strong>No recurring payments yet</strong>
-                <p>Add a recurring payment on the right to get started.</p>
+                <p>Add a recurring payment on the right to automate your regular expenses.</p>
             </div>
         }
 
         @foreach (var item in Model)
         {
             var isDue = item.NextDueDate.Date <= DateTime.Today;
-            <div class="transaction-row p-3 mb-2 rounded border bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-3">
-                    <span class="tx-icon" style="background: @(item.Category?.Color ?? "#0F766E")22; color: @(item.Category?.Color ?? "#0F766E")">
+            <div class="transaction-row p-3 mb-2 rounded border bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-start gap-3">
+                    <span class="tx-icon mt-1" style="background: @(item.Category?.Color ?? "#0F766E")22; color: @(item.Category?.Color ?? "#0F766E")">
                         <i class="bi bi-arrow-repeat"></i>
                     </span>
                     <span class="tx-info">
                         <strong class="fs-6 text-dark d-block">@item.Name</strong>
-                        <small class="text-muted d-block mt-1">
-                            <span class="badge bg-light text-dark border me-1">@(item.Category?.Name ?? "General")</span>
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">@item.Frequency</span>
-                            · Next due: <strong>@item.NextDueDate.ToString("dd MMM yyyy")</strong>
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                            <span class="badge bg-light text-dark border">@(item.Category?.Name ?? "General")</span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@item.Frequency</span>
+                            <span class="text-muted small">· Next due: <strong>@item.NextDueDate.ToString("dd MMM yyyy")</strong></span>
                             @if (isDue && item.IsActive)
                             {
-                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">
+                                <span class="badge bg-warning text-dark border border-warning-subtle fw-bold ms-1">
                                     <i class="bi bi-clock-fill"></i> Due Today
                                 </span>
                             }
-                        </small>
+                            @if (item.Name.StartsWith("RD:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <a asp-controller="Investments" asp-action="Index" class="badge bg-info-subtle text-info border border-info-subtle ms-1 text-decoration-none">
+                                    <i class="bi bi-graph-up"></i> RD Investment
+                                </a>
+                            }
+                        </div>
+
+                        <!-- Linked Bank / Cash Wallet Badge & Quick Edit -->
+                        <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                            @if (item.CashAccount != null)
+                            {
+                                var accIcon = item.CashAccount.AccountType switch {
+                                    "Cash Wallet" => "💵",
+                                    "Digital Wallet" => "📱",
+                                    _ => "🏦"
+                                };
+                                <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.8rem;">
+                                    <span>@accIcon</span> Deduct from: <strong class="text-primary ms-1">@item.CashAccount.Name</strong>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.8rem;">
+                                    <i class="bi bi-exclamation-triangle-fill"></i> No account linked
+                                </span>
+                            }
+                            <button type="button" 
+                                    class="btn btn-link btn-sm p-0 text-decoration-none text-primary d-inline-flex align-items-center gap-1"
+                                    style="font-size: 0.78rem;"
+                                    data-bs-toggle="modal" 
+                                    data-bs-target="#editAccountModal"
+                                    data-item-id="@item.Id"
+                                    data-item-name="@item.Name"
+                                    data-current-account-id="@(item.CashAccountId ?? 0)"
+                                    data-current-account-name="@(item.CashAccount?.Name ?? "Cash Wallet")"
+                                    title="Assign or change the linked bank or wallet">
+                                <i class="bi bi-pencil-square"></i> Change Account
+                            </button>
+                        </div>
                     </span>
                 </div>
 
-                <div class="d-flex align-items-center gap-3 ms-auto">
-                    <strong class="fs-5 text-dark">₹ @item.Amount.ToString("N2")</strong>
+                <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                    <strong class="fs-5 text-dark me-2">₹ @item.Amount.ToString("N2")</strong>
+
                     <form asp-action="Toggle" asp-route-id="@item.Id" method="post" class="m-0">
                         <button class="btn btn-sm @(item.IsActive ? "btn-outline-success" : "btn-outline-secondary")" title="Toggle active status">
                             <i class="bi @(item.IsActive ? "bi-check-circle-fill" : "bi-pause-circle")"></i> @(item.IsActive ? "Active" : "Paused")
                         </button>
                     </form>
+
                     <button type="button" 
                             class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
                             data-bs-toggle="modal" 
@@ -108,9 +150,10 @@
         <div class="panel-heading">
             <h3>Add recurring payment</h3>
         </div>
-        <p class="text-muted small mb-3">SQL Server stores this payment schedule. The scheduled background service checks due dates and automatically writes the transaction and alert.</p>
+        <p class="text-muted small mb-3">SQL Server stores this payment schedule linked to your chosen bank or wallet. Scheduled executions will automatically deduct from this account to keep your balances in perfect balance.</p>
 
         <form asp-action="Create" method="post" id="recurringForm">
+            @Html.AntiForgeryToken()
             <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 small"></div>
 
             <div class="mb-3">
@@ -138,6 +181,75 @@
                 </select>
             </div>
 
+            <!-- Innovative Account / Bank / Wallet Selector with Symbols & Custom Bank -->
+            <div class="mb-3">
+                <label class="form-label d-flex justify-content-between align-items-center fw-semibold">
+                    <span>Deduct from (Bank / Wallet) <span class="text-danger">*</span></span>
+                    <span class="badge bg-light text-secondary border fw-normal" id="accountBadge">Selected: Cash</span>
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light fs-5 px-3" id="accountIcon">💵</span>
+                    <select class="form-select fw-semibold" id="accountSelect" name="SelectedAccountChoice" onchange="handleAccountSelection(this, 'customBankCard', 'customAccountName')" required>
+                        @if (accounts.Count > 0)
+                        {
+                            <optgroup label="⭐ Your Active Accounts">
+                                @foreach (var acc in accounts)
+                                {
+                                    var symbol = acc.AccountType switch {
+                                        "Cash Wallet" => "💵",
+                                        "Digital Wallet" => "📱",
+                                        _ => "🏦"
+                                    };
+                                    <option value="ACC:@acc.Id" data-icon="@symbol" data-name="@acc.Name">@symbol @acc.Name (@acc.AccountType)</option>
+                                }
+                            </optgroup>
+                        }
+                        <optgroup label="🏦 Top Popular Banks & Cash (Auto-Save)">
+                            <option value="TOP:Cash Wallet:Cash Wallet:💵" data-icon="💵" data-name="Cash Wallet">💵 Cash Wallet (Physical Cash)</option>
+                            <option value="TOP:State Bank of India (SBI):Savings Bank:🏦" data-icon="🏦" data-name="State Bank of India (SBI)">🏦 State Bank of India (SBI)</option>
+                            <option value="TOP:HDFC Bank:Savings Bank:🏦" data-icon="🏦" data-name="HDFC Bank">🏦 HDFC Bank</option>
+                            <option value="TOP:ICICI Bank:Savings Bank:🏦" data-icon="🏦" data-name="ICICI Bank">🏦 ICICI Bank</option>
+                            <option value="TOP:Punjab National Bank (PNB):Savings Bank:🏦" data-icon="🏦" data-name="Punjab National Bank (PNB)">🏦 Punjab National Bank (PNB)</option>
+                            <option value="TOP:Bank of Baroda (BOB):Savings Bank:🏦" data-icon="🏦" data-name="Bank of Baroda (BOB)">🏦 Bank of Baroda (BOB)</option>
+                            <option value="TOP:Axis Bank:Savings Bank:🏦" data-icon="🏦" data-name="Axis Bank">🏦 Axis Bank</option>
+                            <option value="TOP:Kotak Mahindra Bank:Savings Bank:🏦" data-icon="🏦" data-name="Kotak Mahindra Bank">🏦 Kotak Mahindra Bank</option>
+                            <option value="TOP:Canara Bank:Savings Bank:🏦" data-icon="🏦" data-name="Canara Bank">🏦 Canara Bank</option>
+                            <option value="TOP:Union Bank of India:Savings Bank:🏦" data-icon="🏦" data-name="Union Bank of India">🏦 Union Bank of India</option>
+                            <option value="TOP:Bank of India (BOI):Savings Bank:🏦" data-icon="🏦" data-name="Bank of India (BOI)">🏦 Bank of India (BOI)</option>
+                            <option value="TOP:IndusInd Bank:Savings Bank:🏦" data-icon="🏦" data-name="IndusInd Bank">🏦 IndusInd Bank</option>
+                            <option value="TOP:Paytm / PhonePe / GPay:Digital Wallet:📱" data-icon="📱" data-name="Paytm / PhonePe / GPay">📱 Paytm / PhonePe / GPay (UPI Digital Wallet)</option>
+                        </optgroup>
+                        <optgroup label="➕ Custom Bank / Other">
+                            <option value="OTHER" data-icon="🏛️" data-name="Custom Other Bank / Wallet">➕ Other Bank / Wallet (Type custom name)...</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <!-- Dynamic Innovative Custom Bank Input Card (Slides when "OTHER" is selected) -->
+                <div id="customBankCard" class="card mt-2 border-primary-subtle shadow-sm p-3 bg-light-subtle" style="display: none; border-radius: 12px;">
+                    <div class="d-flex align-items-center gap-2 mb-2 text-primary fw-semibold small">
+                        <i class="bi bi-bank2"></i> Save New Bank / Wallet to SQL Server
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-7">
+                            <label class="form-label small mb-1 fw-medium">Bank / Wallet Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" id="customAccountName" name="CustomAccountName" placeholder="e.g. Federal Bank, IDFC First Bank, Airtel Money" maxlength="100" />
+                            <div class="form-text text-muted" style="font-size: 0.72rem;">Permanently stored & validated in your SQL Server database.</div>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small mb-1 fw-medium">Account Type</label>
+                            <select class="form-select form-select-sm" name="CustomAccountType">
+                                <option value="Savings Bank" selected>🏦 Savings Bank</option>
+                                <option value="Salary Account">💳 Salary Account</option>
+                                <option value="Current Account">🏛️ Current Account</option>
+                                <option value="Digital Wallet">📱 Digital Wallet / UPI</option>
+                                <option value="Cash Wallet">💵 Cash Wallet</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="mb-3">
                 <label class="form-label fw-semibold">Frequency <span class="text-danger">*</span></label>
                 <select class="form-select" name="Frequency" id="ruleFrequency" required>
@@ -152,7 +264,7 @@
             <div class="mb-3">
                 <label class="form-label fw-semibold">Next Due Date <span class="text-danger">*</span></label>
                 <input class="form-control" type="date" name="NextDueDate" id="ruleDueDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
-                <div class="form-text">If set to today, the transaction will be posted immediately on creation.</div>
+                <div class="form-text">If set to today, the transaction will be posted immediately and deducted from your chosen account.</div>
             </div>
 
             <button type="submit" class="btn btn-primary w-100 py-2">
@@ -162,7 +274,95 @@
     </section>
 </div>
 
-<!-- Custom Confirmation Modal Box (Replaces native browser popup) -->
+<!-- Modal: Edit Account Modal (Change linked Bank / Wallet) -->
+<div class="modal fade" id="editAccountModal" tabindex="-1" aria-labelledby="editAccountModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+            <form asp-action="UpdateAccount" method="post" id="editAccountForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="editAccountId" />
+
+                <div class="modal-header border-0 bg-light p-3 px-4 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="editAccountModalLabel">
+                        <i class="bi bi-wallet2 text-primary"></i> Change Linked Bank or Wallet
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    <p class="text-secondary small mb-3">
+                        Select which account should be charged for future payments of <strong class="text-dark" id="editItemName"></strong>.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                            <span>Payment Account <span class="text-danger">*</span></span>
+                            <span class="badge bg-light text-secondary border fw-normal" id="editAccountBadge">Selected Account</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light fs-5 px-3" id="editAccountIcon">🏦</span>
+                            <select class="form-select fw-semibold" id="editAccountSelect" name="SelectedAccountChoice" onchange="handleAccountSelection(this, 'editCustomCard', 'editCustomName')" required>
+                                @if (accounts.Count > 0)
+                                {
+                                    <optgroup label="⭐ Your Active Accounts">
+                                        @foreach (var acc in accounts)
+                                        {
+                                            var symbol = acc.AccountType switch {
+                                                "Cash Wallet" => "💵",
+                                                "Digital Wallet" => "📱",
+                                                _ => "🏦"
+                                            };
+                                            <option value="ACC:@acc.Id" data-icon="@symbol" data-name="@acc.Name">@symbol @acc.Name (@acc.AccountType)</option>
+                                        }
+                                    </optgroup>
+                                }
+                                <optgroup label="🏦 Top Popular Banks & Cash">
+                                    <option value="TOP:Cash Wallet:Cash Wallet:💵" data-icon="💵" data-name="Cash Wallet">💵 Cash Wallet (Physical Cash)</option>
+                                    <option value="TOP:State Bank of India (SBI):Savings Bank:🏦" data-icon="🏦" data-name="State Bank of India (SBI)">🏦 State Bank of India (SBI)</option>
+                                    <option value="TOP:HDFC Bank:Savings Bank:🏦" data-icon="🏦" data-name="HDFC Bank">🏦 HDFC Bank</option>
+                                    <option value="TOP:ICICI Bank:Savings Bank:🏦" data-icon="🏦" data-name="ICICI Bank">🏦 ICICI Bank</option>
+                                    <option value="TOP:Punjab National Bank (PNB):Savings Bank:🏦" data-icon="🏦" data-name="Punjab National Bank (PNB)">🏦 Punjab National Bank (PNB)</option>
+                                    <option value="TOP:Axis Bank:Savings Bank:🏦" data-icon="🏦" data-name="Axis Bank">🏦 Axis Bank</option>
+                                    <option value="TOP:Paytm / PhonePe / GPay:Digital Wallet:📱" data-icon="📱" data-name="Paytm / PhonePe / GPay">📱 Paytm / PhonePe / GPay</option>
+                                </optgroup>
+                                <optgroup label="➕ Custom Bank / Other">
+                                    <option value="OTHER" data-icon="🏛️" data-name="Custom Other Bank / Wallet">➕ Other Bank / Wallet (Type custom name)...</option>
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        <!-- Dynamic custom bank card for Edit Account -->
+                        <div id="editCustomCard" class="card mt-2 border-primary-subtle shadow-sm p-3 bg-light-subtle" style="display: none; border-radius: 12px;">
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label small mb-1 fw-medium">Bank Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm" id="editCustomName" name="CustomAccountName" placeholder="e.g. Federal Bank, IDFC" maxlength="100" />
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small mb-1 fw-medium">Type</label>
+                                    <select class="form-select form-select-sm" name="CustomAccountType">
+                                        <option value="Savings Bank" selected>🏦 Savings Bank</option>
+                                        <option value="Digital Wallet">📱 Digital Wallet</option>
+                                        <option value="Cash Wallet">💵 Cash</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 p-3 px-4 bg-light">
+                    <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold d-inline-flex align-items-center gap-1 shadow-sm">
+                        <i class="bi bi-save"></i> Save Account Link
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 3: Custom Confirmation Modal Box (Cancel / Delete) -->
 <div class="modal fade" id="confirmCancelModal" tabindex="-1" aria-labelledby="confirmCancelModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
@@ -177,7 +377,7 @@
                 <div class="alert alert-warning text-start small mb-4 d-flex gap-2 align-items-center p-3 rounded-3" style="border-left: 4px solid #f59e0b !important;">
                     <i class="bi bi-exclamation-triangle-fill text-warning fs-5 flex-shrink-0"></i>
                     <div>
-                        This will permanently remove the recurring schedule and <strong>remove any auto-recorded transactions</strong> from your history and dashboard.
+                        This stops all future payments for this schedule. <strong>Payments already recorded stay in your history.</strong>
                     </div>
                 </div>
 
@@ -199,7 +399,47 @@
 
 @section Scripts {
     <script>
+        function handleAccountSelection(select, customCardId, customInputId) {
+            if (!select) return;
+            const selectedOption = select.options[select.selectedIndex];
+            if (!selectedOption) return;
+
+            const icon = selectedOption.getAttribute('data-icon') || '🏦';
+            const name = selectedOption.getAttribute('data-name') || '';
+
+            // Update icon next to select
+            const container = select.closest('.mb-3');
+            if (container) {
+                const iconSpan = container.querySelector('.input-group-text');
+                if (iconSpan) iconSpan.textContent = icon;
+
+                const badge = container.querySelector('.badge');
+                if (badge && name) badge.textContent = 'Selected: ' + name;
+            }
+
+            const customCard = document.getElementById(customCardId);
+            const customInput = document.getElementById(customInputId);
+
+            if (select.value === 'OTHER') {
+                if (customCard) customCard.style.display = 'block';
+                if (customInput) {
+                    customInput.required = true;
+                    customInput.focus();
+                }
+            } else {
+                if (customCard) customCard.style.display = 'none';
+                if (customInput) customInput.required = false;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function () {
+            // Initial sync for Create form account selector
+            const createAccSelect = document.getElementById('accountSelect');
+            if (createAccSelect) {
+                handleAccountSelection(createAccSelect, 'customBankCard', 'customAccountName');
+            }
+
+            // Confirm Cancel modal handler
             const confirmModal = document.getElementById('confirmCancelModal');
             if (confirmModal) {
                 confirmModal.addEventListener('show.bs.modal', function (event) {
@@ -209,6 +449,32 @@
                     
                     document.getElementById('modalItemName').textContent = itemName;
                     document.getElementById('modalDeleteForm').action = '/RecurringTransactions/Delete/' + itemId;
+                });
+            }
+
+            // Edit Account modal handler
+            const editModal = document.getElementById('editAccountModal');
+            if (editModal) {
+                editModal.addEventListener('show.bs.modal', function (event) {
+                    const button = event.relatedTarget;
+                    const itemId = button.getAttribute('data-item-id');
+                    const itemName = button.getAttribute('data-item-name');
+                    const accountId = button.getAttribute('data-account-id');
+
+                    document.getElementById('editAccountId').value = itemId;
+                    document.getElementById('editItemName').textContent = itemName;
+
+                    const editSelect = document.getElementById('editAccountSelect');
+                    if (editSelect && accountId && accountId !== '0') {
+                        const targetValue = 'ACC:' + accountId;
+                        for (let i = 0; i < editSelect.options.length; i++) {
+                            if (editSelect.options[i].value === targetValue) {
+                                editSelect.selectedIndex = i;
+                                break;
+                            }
+                        }
+                    }
+                    handleAccountSelection(editSelect, 'editCustomCard', 'editCustomName');
                 });
             }
         });

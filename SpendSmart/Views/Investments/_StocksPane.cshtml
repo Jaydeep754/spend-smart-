@@ -1,0 +1,188 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@* Stocks tab. Rendered by Investments/Index. *@
+
+    <!-- Stocks Portfolio Pane -->
+    <div class="tab-pane fade" id="stocksPane" role="tabpanel">
+        <div class="demo-panel">
+            <div class="panel-heading">
+                <div>
+                    <h3 class="mb-0">Stocks Portfolio</h3>
+                    <small class="text-muted">Simple entry using only stock name and investment amount. Fully editable and managed with server validation.</small>
+                </div>
+                <span class="badge bg-light text-dark border">Total Invested: ₹ @Model.StocksPrincipal.ToString("N2")</span>
+            </div>
+            @if (Model.Stocks.Count == 0)
+            {
+                <div class="empty-state text-center py-4">
+                    <i class="bi bi-bar-chart-line fs-2 text-muted"></i>
+                    <p class="muted mt-2">No stocks recorded yet. Click "Invest in Stock" above to record an investment.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Stock Name & Symbol</th>
+                                <th>Available Shares</th>
+                                <th>Avg Purchase Price</th>
+                                <th>Remaining Cost Basis</th>
+                                <th>Current Valuation</th>
+                                <th>Realised P/L</th>
+                                <th>Unrealised P/L</th>
+                                <th>Holdings Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.Stocks)
+                            {
+                                var stockSafeId = System.Text.RegularExpressions.Regex.Replace(s.StockName, @"[^a-zA-Z0-9_]", "_");
+                                var hasVal = s.LatestEstimatedValue.HasValue;
+                                var retPercent = s.ReturnPercentage;
+
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <strong class="fs-6">@s.StockName</strong>
+                                            @if (!string.IsNullOrEmpty(s.Symbol))
+                                            {
+                                                <span class="badge bg-secondary-subtle text-secondary border">@s.Symbol</span>
+                                            }
+                                        </div>
+                                        <small class="text-muted d-block">
+                                            Total Bought: <strong>₹ @s.TotalPurchased.ToString("N2")</strong>
+                                            @(s.PurchaseCount > 1 ? $" · {s.PurchaseCount} lots" : "")
+                                        </small>
+                                    </td>
+                                    <td>
+                                        @if (s.RemainingQuantity > 0)
+                                        {
+                                            <span class="fw-bold fs-6">@s.RemainingQuantity</span> <span class="text-muted small">shares</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border">0 shares</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="fw-semibold">₹ @s.AveragePurchasePrice.ToString("N2")</span>
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold text-primary">₹ @s.RemainingCostBasis.ToString("N2")</span>
+                                    </td>
+                                    <td>
+                                        @if (s.HoldingsStatus == StockHoldingStatuses.FullySold)
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border">Fully Exited</span>
+                                        }
+                                        else if (hasVal)
+                                        {
+                                            <span class="fw-bold text-dark">₹ @s.LatestEstimatedValue!.Value.ToString("N2")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-1">
+                                                <i class="bi bi-clock-history me-1"></i>Valuation not updated
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (s.RealisedGainLoss > 0)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                +₹ @s.RealisedGainLoss.ToString("N2")
+                                            </span>
+                                        }
+                                        else if (s.RealisedGainLoss < 0)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                -₹ @Math.Abs(s.RealisedGainLoss).ToString("N2")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">₹ 0.00</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (s.HoldingsStatus == StockHoldingStatuses.FullySold)
+                                        {
+                                            <span class="text-muted small">—</span>
+                                        }
+                                        else if (hasVal && s.UnrealisedGainLoss.HasValue)
+                                        {
+                                            var ugl = s.UnrealisedGainLoss.Value;
+                                            <span class="badge @(ugl >= 0 ? "bg-success-subtle text-success border-success-subtle" : "bg-danger-subtle text-danger border-danger-subtle")">
+                                                @(ugl >= 0 ? "+" : "")₹ @ugl.ToString("N2") (@(retPercent?.ToString("N1") ?? "0")%)
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Valuation pending</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (s.HoldingsStatus == StockHoldingStatuses.Active)
+                                        {
+                                            <span class="badge bg-success">Active</span>
+                                        }
+                                        else if (s.HoldingsStatus == StockHoldingStatuses.PartiallySold)
+                                        {
+                                            <span class="badge bg-primary">Partially Sold</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Fully Sold</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (Model.IsAuthenticated)
+                                        {
+                                            <div class="d-flex align-items-center justify-content-end gap-1 flex-wrap">
+                                                @if (s.RemainingQuantity > 0 && s.StockInvestmentId > 0)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-secondary py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#valuationModal-@stockSafeId" title="Update valuation">
+                                                        <i class="bi bi-currency-dollar"></i> Valuation
+                                                    </button>
+                                                }
+
+                                                <button class="btn btn-sm btn-outline-primary py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#buyMoreStockModal-@stockSafeId" title="Buy More Shares">
+                                                    <i class="bi bi-plus-circle"></i> Buy More
+                                                </button>
+
+                                                @if (s.RemainingQuantity > 0 && s.StockInvestmentId > 0)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-success py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#sellStockModal-@stockSafeId" title="Sell Shares">
+                                                        <i class="bi bi-cash"></i> Sell
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button class="btn btn-sm btn-outline-secondary py-1 px-2" disabled title="No shares available to sell (Fully Sold)">
+                                                        <i class="bi bi-cash"></i> Sell
+                                                    </button>
+                                                }
+
+                                                <button class="btn btn-sm btn-outline-info py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#stockHistoryModal-@stockSafeId" title="View Buy/Sell Audit Trail">
+                                                    <i class="bi bi-clock-history"></i> History (@(s.PurchaseCount + s.SaleCount))
+                                                </button>
+
+                                                @if (s.StockInvestmentId > 0)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-danger py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#deleteStockModal-@s.StockInvestmentId" title="Delete Holding">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>

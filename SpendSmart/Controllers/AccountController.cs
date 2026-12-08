@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using SpendSmart.Data;
 using SpendSmart.Models;
+using SpendSmart.Infrastructure;
 
 namespace SpendSmart.Controllers;
 
@@ -25,19 +27,24 @@ public sealed class AccountController : Controller
             ? RedirectToAction("Index", "Dashboard")
             : View();
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
         if (!ModelState.IsValid) return View(model);
         var input = model.UserNameOrEmail.Trim().ToLowerInvariant();
-        var user = await _db.Users.SingleOrDefaultAsync(x =>
-            x.UserName.ToLower() == input || (x.Email != null && x.Email.ToLower() == input));
-        if (user is null || user.IsSuspended ||
+        // Username match wins; a username can equal another account's email, so never use SingleOrDefault here.
+        var user = await _db.Users.FirstOrDefaultAsync(x => x.UserName.ToLower() == input)
+                   ?? await _db.Users.FirstOrDefaultAsync(x => x.Email != null && x.Email.ToLower() == input);
+        if (user is null ||
             _hasher.VerifyHashedPassword(user, user.PasswordHash, model.Password) == PasswordVerificationResult.Failed)
         {
-            ModelState.AddModelError("", user?.IsSuspended == true
-                ? "This account is suspended. Contact an administrator."
-                : "Invalid username/email or password.");
+            ModelState.AddModelError("", "Invalid username/email or password.");
+            return View(model);
+        }
+        // Only reveal suspension after the correct password, so a stranger can't probe which accounts exist.
+        if (user.IsSuspended)
+        {
+            ModelState.AddModelError("", "This account is suspended. Contact an administrator.");
             return View(model);
         }
 
@@ -64,6 +71,7 @@ public sealed class AccountController : Controller
     public async Task<IActionResult> Profile()
     {
         var user = await CurrentUserAsync();
+        if (user is null) return await SignOutMissingUserAsync();
         return View(new ProfileViewModel { DisplayName = user.DisplayName, Email = user.Email });
     }
 
@@ -73,6 +81,7 @@ public sealed class AccountController : Controller
     {
         if (!ModelState.IsValid) return View(model);
         var user = await CurrentUserAsync();
+        if (user is null) return await SignOutMissingUserAsync();
         user.DisplayName = model.DisplayName.Trim();
         user.Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email.Trim().ToLowerInvariant();
         await _db.SaveChangesAsync();
@@ -84,76 +93,128 @@ public sealed class AccountController : Controller
     [HttpGet]
     public IActionResult ForgotPassword() => View();
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
-        var user = await _db.Users.SingleOrDefaultAsync(x => x.UserName == model.UserName.Trim().ToLowerInvariant());
+        // Same lookup as Login: a user who forgot their username can enter their email instead.
+        // Username match wins; a username can equal another account's email.
+        var input = model.UserNameOrEmail.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(x => x.UserName.ToLower() == input)
+                   ?? await _db.Users.FirstOrDefaultAsync(x => x.Email != null && x.Email.ToLower() == input);
         if (user is null || string.IsNullOrWhiteSpace(user.Email))
         {
-        ModelState.AddModelError("", "No account with a saved email was found. Ask the user to add an email in Profile first.");
-        return View(model);
+            ModelState.AddModelError("", "No account with a saved email was found for that username or email. If you only know your username, make sure an email is saved in your Profile.");
+            return View(model);
+        }
+
+        // At most one code per minute (each code is valid for 10 minutes, so issued = expiry - 10 min).
+        if (user.PasswordResetCodeExpiresAt is DateTime expires && expires.AddMinutes(-OtpLifetimeMinutes) > DateTime.UtcNow.AddSeconds(-OtpResendSeconds))
+        {
+            ModelState.AddModelError("", "A code was just sent. Please wait a minute before requesting another one.");
+            return View(model);
         }
 
         var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-        user.PasswordResetCodeHash = Convert.ToBase64String(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code)));
-        user.PasswordResetCodeExpiresAt = DateTime.UtcNow.AddMinutes(10);
+        user.PasswordResetCodeHash = HashSecret(code);
+        user.PasswordResetCodeExpiresAt = DateTime.UtcNow.AddMinutes(OtpLifetimeMinutes);
         user.PasswordResetVerifiedAt = null;
+        user.PasswordResetFailedAttempts = 0;
         await _db.SaveChangesAsync();
         try { await _emailSender.SendPasswordResetCodeAsync(user.Email, code); }
         catch (InvalidOperationException ex) { ModelState.AddModelError("", ex.Message); return View(model); }
         TempData["ResetUserName"] = user.UserName;
+        TempData["ResetEmailHint"] = MaskEmail(user.Email);
         return RedirectToAction(nameof(VerifyOtp));
+    }
+
+    /// <summary>"alexander24@example.com" → "al*******24@example.com": enough to recognise, not enough to harvest.</summary>
+    private static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        if (at <= 0) return "your saved email";
+        var local = email[..at];
+        var masked = local.Length <= 2
+            ? local[0] + new string('*', local.Length - 1)
+            : local[..2] + new string('*', Math.Max(1, local.Length - 4)) + (local.Length > 4 ? local[^2..] : "");
+        return masked + email[at..];
     }
 
     [HttpGet]
     public IActionResult VerifyOtp() => View(new VerifyOtpViewModel { UserName = TempData["ResetUserName"]?.ToString() ?? "" });
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> VerifyOtp(VerifyOtpViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
         var user = await _db.Users.SingleOrDefaultAsync(x => x.UserName == model.UserName.Trim().ToLowerInvariant());
-        var hash = Convert.ToBase64String(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(model.Code.Trim())));
-        if (user is null || user.PasswordResetCodeExpiresAt < DateTime.UtcNow || user.PasswordResetCodeHash != hash)
+        var hash = HashSecret(model.Code.Trim());
+        var codeIsActive = user?.PasswordResetCodeHash is not null && user.PasswordResetCodeExpiresAt >= DateTime.UtcNow;
+        if (user is null || !codeIsActive || user.PasswordResetCodeHash != hash)
         {
-        ModelState.AddModelError(nameof(model.Code), "The code is invalid or expired.");
-        return View(model);
+            if (user is not null && codeIsActive)
+            {
+                // Brute-force protection: a 6-digit code is guessable without an attempt limit.
+                user.PasswordResetFailedAttempts++;
+                if (user.PasswordResetFailedAttempts >= MaxOtpAttempts)
+                {
+                    user.PasswordResetCodeHash = null;
+                    user.PasswordResetCodeExpiresAt = null;
+                }
+                await _db.SaveChangesAsync();
+                if (user.PasswordResetCodeHash is null)
+                {
+                    ModelState.AddModelError(nameof(model.Code), "Too many wrong codes. Request a new code.");
+                    return View(model);
+                }
+            }
+            ModelState.AddModelError(nameof(model.Code), "The code is invalid or expired.");
+            return View(model);
         }
-        user.PasswordResetCodeHash = null;
+
+        // Issue a one-time token that only this browser receives (TempData is an encrypted cookie).
+        // ChangePassword requires it, so nobody else can set the password during the 10-minute window.
+        var resetToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        user.PasswordResetCodeHash = HashSecret(resetToken);
+        user.PasswordResetFailedAttempts = 0;
         user.PasswordResetVerifiedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        TempData["ResetToken"] = resetToken;
         return RedirectToAction(nameof(ChangePassword), new { userName = user.UserName });
     }
 
     [HttpGet]
-    public async Task<IActionResult> ChangePassword(string userName)
+    public async Task<IActionResult> ChangePassword(string? userName)
     {
+        if (string.IsNullOrWhiteSpace(userName)) return RedirectToAction(nameof(ForgotPassword));
         var user = await _db.Users.SingleOrDefaultAsync(x => x.UserName == userName.Trim().ToLowerInvariant());
-        if (user is null || !IsResetVerified(user)) return RedirectToAction(nameof(ForgotPassword));
-        return View(new ChangePasswordViewModel { UserName = user.UserName });
+        var token = TempData.Peek("ResetToken") as string; // Peek: a page refresh keeps working
+        if (user is null || !IsResetVerified(user) || token is null || user.PasswordResetCodeHash != HashSecret(token))
+            return RedirectToAction(nameof(ForgotPassword));
+        return View(new ChangePasswordViewModel { UserName = user.UserName, ResetToken = token });
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
         var user = await _db.Users.SingleOrDefaultAsync(x => x.UserName == model.UserName.Trim().ToLowerInvariant());
-        if (!IsResetVerified(user))
+        if (!IsResetVerified(user) || string.IsNullOrEmpty(model.ResetToken) || user!.PasswordResetCodeHash != HashSecret(model.ResetToken))
         {
             ModelState.AddModelError("", "Your OTP verification has expired. Request a new code.");
             return View(model);
         }
 
-        user!.PasswordHash = _hasher.HashPassword(user, model.NewPassword);
+        user.PasswordHash = _hasher.HashPassword(user, model.NewPassword);
         user.PasswordResetVerifiedAt = null;
         user.PasswordResetCodeExpiresAt = null;
+        user.PasswordResetCodeHash = null;
         await _db.SaveChangesAsync();
         TempData["Message"] = "Password changed. You can now sign in.";
         return RedirectToAction(nameof(Login));
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
@@ -181,7 +242,7 @@ public sealed class AccountController : Controller
             UserName = username,
             Email = email,
             DisplayName = model.UserName.Trim(),
-            Role = "User",
+            Role = UserRoles.User,
             CreatedAt = DateTime.UtcNow,
             IsSuspended = false
         };
@@ -214,8 +275,24 @@ public sealed class AccountController : Controller
             }, CookieAuthenticationDefaults.AuthenticationScheme)),
             new AuthenticationProperties { IsPersistent = isPersistent });
 
-    private Task<AppUser> CurrentUserAsync() =>
-        _db.Users.SingleAsync(x => x.Id == int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+    // Returns null when the cookie's user no longer exists (deleted while still logged in).
+    private async Task<AppUser?> CurrentUserAsync() =>
+        User.GetUserId() is int id
+            ? await _db.Users.SingleOrDefaultAsync(x => x.Id == id)
+            : null;
+
+    private async Task<IActionResult> SignOutMissingUserAsync()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction(nameof(Login));
+    }
+
+    private const int OtpLifetimeMinutes = 10;
+    private const int OtpResendSeconds = 60;
+    private const int MaxOtpAttempts = 5;
+
+    private static string HashSecret(string value) =>
+        Convert.ToBase64String(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
 
     private static bool IsResetVerified(AppUser? user) =>
         user?.PasswordResetVerifiedAt is not null &&

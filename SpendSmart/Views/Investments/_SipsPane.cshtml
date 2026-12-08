@@ -1,0 +1,255 @@
+@model SpendSmart.Models.InvestmentDashboardViewModel
+@* Mutual Funds (SIP) tab. Rendered by Investments/Index. *@
+
+    <!-- Mutual Funds (SIP) Pane -->
+    <div class="tab-pane fade" id="sipPane" role="tabpanel">
+        <div class="card border-0 shadow-sm p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold mb-1"><i class="bi bi-piggy-bank text-success me-2"></i>Mutual Fund Systematic Investment Plans (SIP)</h5>
+                    <p class="text-muted small mb-0">Open-ended recurring investments with monthly unit accumulation, flexible installment modification, and partial/full redemptions.</p>
+                </div>
+                @if (Model.IsAuthenticated)
+                {
+                    <button class="btn btn-sm btn-success" type="button" data-bs-toggle="modal" data-bs-target="#newSIPModal">
+                        <i class="bi bi-plus-lg"></i> New Open-Ended SIP
+                    </button>
+                }
+            </div>
+
+            @if (Model.MutualFundSips.Count == 0)
+            {
+                <div class="text-center py-5">
+                    <i class="bi bi-piggy-bank text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="fw-bold text-secondary mt-3">No Mutual Fund SIPs Found</h5>
+                    <p class="text-muted small">Start an open-ended SIP to accumulate mutual fund units every month automatically.</p>
+                    @if (Model.IsAuthenticated)
+                    {
+                        <button class="btn btn-outline-success mt-2" type="button" data-bs-toggle="modal" data-bs-target="#newSIPModal">
+                            <i class="bi bi-plus-lg"></i> Start an Open-Ended SIP
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Scheme & Mutual Fund</th>
+                                <th>Status</th>
+                                <th>Monthly SIP</th>
+                                <th>Units Held</th>
+                                <th>Avg Cost / NAV</th>
+                                <th>Invested Cost</th>
+                                <th>Current Valuation</th>
+                                <th>Realised P/L</th>
+                                <th>Unrealised P/L</th>
+                                <th>Next Due</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.MutualFundSips)
+                            {
+                                var sip = s.Sip;
+                                var sipSafeId = sip.Id.ToString();
+                                var nextInst = sip.Installments.FirstOrDefault(i => i.PaymentStatus == InstallmentStatuses.Due || i.PaymentStatus == InstallmentStatuses.Scheduled);
+                                var hasUnpaidDue = nextInst != null;
+                                var isFullyRedeemed = sip.Status == SipStatuses.FullyRedeemed;
+                                var isPaused = sip.Status == SipStatuses.Paused;
+                                var isStopped = sip.Status == SipStatuses.Stopped;
+
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <strong class="fs-6">@sip.SchemeName</strong>
+                                            @if (!string.IsNullOrEmpty(sip.SchemeType))
+                                            {
+                                                <span class="badge bg-secondary-subtle text-secondary border">@sip.SchemeType</span>
+                                            }
+                                        </div>
+                                        <small class="text-muted d-block">
+                                            @sip.FundName
+                                            @if (!string.IsNullOrEmpty(sip.SchemeCode))
+                                            {
+                                                <span>• Code: @sip.SchemeCode</span>
+                                            }
+                                            • Started @sip.StartDate.ToString("dd MMM yyyy")
+                                        </small>
+                                    </td>
+                                    <td>
+                                        @if (sip.Status == SipStatuses.Active)
+                                        {
+                                            <span class="badge bg-success">Active</span>
+                                        }
+                                        else if (sip.Status == SipStatuses.Paused)
+                                        {
+                                            <span class="badge bg-warning text-dark">Paused</span>
+                                        }
+                                        else if (sip.Status == SipStatuses.Stopped)
+                                        {
+                                            <span class="badge bg-secondary">Stopped</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-dark">Fully Redeemed</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-dark">₹ @sip.MonthlyInstallmentAmount.ToString("N2")</div>
+                                        <small class="text-muted">Day @sip.PaymentDay of month • @s.PaidInstallmentsCount paid</small>
+                                    </td>
+                                    <td>
+                                        @if (sip.TotalUnitsHeld > 0)
+                                        {
+                                            <span class="fw-bold fs-6 text-primary">@sip.TotalUnitsHeld.ToString("N4")</span> <span class="text-muted small">units</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border">0.0000 units</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div><small class="text-muted">Avg:</small> <span class="fw-semibold">₹ @sip.AverageCostPerUnit.ToString("N4")</span></div>
+                                        <div><small class="text-muted">NAV:</small> <span class="fw-semibold text-dark">₹ @((sip.LatestNAV ?? 0m).ToString("N4"))</span></div>
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold">₹ @sip.RemainingCostBasis.ToString("N2")</span>
+                                        @if (sip.TotalInvestedAmount > sip.RemainingCostBasis)
+                                        {
+                                            <small class="text-muted d-block">Total: ₹@sip.TotalInvestedAmount.ToString("N2")</small>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (isFullyRedeemed)
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border">Exited</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="fw-bold text-success fs-6">₹ @s.CurrentValuation.ToString("N2")</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (s.RealisedGainLoss > 0)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                +₹ @s.RealisedGainLoss.ToString("N2")
+                                            </span>
+                                        }
+                                        else if (s.RealisedGainLoss < 0)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                -₹ @Math.Abs(s.RealisedGainLoss).ToString("N2")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">₹ 0.00</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (isFullyRedeemed)
+                                        {
+                                            <span class="text-muted small">—</span>
+                                        }
+                                        else if (s.UnrealisedGainLoss >= 0)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                +₹ @s.UnrealisedGainLoss.ToString("N2") (@s.UnrealisedReturnPct.ToString("N1")%)
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                -₹ @Math.Abs(s.UnrealisedGainLoss).ToString("N2") (@s.UnrealisedReturnPct.ToString("N1")%)
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (sip.NextDueDate.HasValue && !isStopped && !isFullyRedeemed)
+                                        {
+                                            var isDue = sip.NextDueDate.Value <= DateTime.Today;
+                                            <span class="badge @(isDue ? "bg-warning text-dark" : "bg-light text-secondary border")">
+                                                @(isDue ? "Due Now" : sip.NextDueDate.Value.ToString("dd MMM yyyy"))
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (Model.IsAuthenticated)
+                                        {
+                                            <div class="d-flex align-items-center justify-content-end gap-1 flex-wrap">
+                                                @if (!isFullyRedeemed && hasUnpaidDue)
+                                                {
+                                                    <button class="btn btn-sm btn-success py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#paySipModal-@sipSafeId" title="Pay Next Installment">
+                                                        <i class="bi bi-check2-circle"></i> Pay
+                                                    </button>
+                                                }
+
+                                                @if (!isFullyRedeemed)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-primary py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#modifySipModal-@sipSafeId" title="Modify SIP Amount">
+                                                        <i class="bi bi-pencil-square"></i> Modify
+                                                    </button>
+                                                }
+
+                                                @if (sip.Status == SipStatuses.Active)
+                                                {
+                                                    <form asp-controller="MutualFundSips" asp-action="PauseSip" asp-route-id="@sip.Id" method="post" class="d-inline">
+                                                        @Html.AntiForgeryToken()
+                                                        <button class="btn btn-sm btn-outline-warning py-1 px-2" type="submit" title="Pause SIP (Existing units safe)">
+                                                            <i class="bi bi-pause-circle"></i> Pause
+                                                        </button>
+                                                    </form>
+                                                }
+                                                else if (sip.Status == SipStatuses.Paused)
+                                                {
+                                                    <form asp-controller="MutualFundSips" asp-action="ResumeSip" asp-route-id="@sip.Id" method="post" class="d-inline">
+                                                        @Html.AntiForgeryToken()
+                                                        <button class="btn btn-sm btn-outline-success py-1 px-2" type="submit" title="Resume SIP">
+                                                            <i class="bi bi-play-circle"></i> Resume
+                                                        </button>
+                                                    </form>
+                                                }
+
+                                                @if (sip.Status != SipStatuses.Stopped && !isFullyRedeemed)
+                                                {
+                                                    <form asp-controller="MutualFundSips" asp-action="StopSip" asp-route-id="@sip.Id" method="post" class="d-inline" onsubmit="return confirm('Stop future SIP installments for @sip.FundName? Existing units (@sip.TotalUnitsHeld.ToString("N4")) and history will remain completely safe.');">
+                                                        @Html.AntiForgeryToken()
+                                                        <button class="btn btn-sm btn-outline-secondary py-1 px-2" type="submit" title="Stop Future Installments">
+                                                            <i class="bi bi-stop-circle"></i> Stop
+                                                        </button>
+                                                    </form>
+                                                }
+
+                                                @if (sip.TotalUnitsHeld > 0)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-warning py-1 px-2 text-dark" type="button" data-bs-toggle="modal" data-bs-target="#redeemSipModal-@sipSafeId" title="Redeem Units (Partial / Full)">
+                                                        <i class="bi bi-cash-coin"></i> Redeem
+                                                    </button>
+                                                }
+
+                                                <button class="btn btn-sm btn-outline-info py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#sipHistoryModal-@sipSafeId" title="Transaction & Modification History">
+                                                    <i class="bi bi-clock-history"></i> History
+                                                </button>
+
+                                                <button class="btn btn-sm btn-outline-danger py-1 px-2" type="button" data-bs-toggle="modal" data-bs-target="#deleteSipModal-@sip.Id" title="Delete SIP">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>

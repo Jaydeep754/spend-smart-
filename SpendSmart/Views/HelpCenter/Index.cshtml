@@ -67,10 +67,10 @@
             </div>
             <div class="d-flex gap-1 flex-wrap">
                 <a asp-action="Index" asp-route-status="All" class="btn btn-sm @(Model.SelectedStatusFilter == "All" ? "btn-primary" : "btn-light")">All</a>
-                <a asp-action="Index" asp-route-status="Open" class="btn btn-sm @(Model.SelectedStatusFilter == "Open" ? "btn-warning text-dark" : "btn-light")">Open (@Model.OpenTickets)</a>
-                <a asp-action="Index" asp-route-status="In Progress" class="btn btn-sm @(Model.SelectedStatusFilter == "In Progress" ? "btn-info text-white" : "btn-light")">In Progress</a>
-                <a asp-action="Index" asp-route-status="Resolved" class="btn btn-sm @(Model.SelectedStatusFilter == "Resolved" ? "btn-success" : "btn-light")">Resolved</a>
-                <a asp-action="Index" asp-route-status="Closed" class="btn btn-sm @(Model.SelectedStatusFilter == "Closed" ? "btn-secondary" : "btn-light")">Closed</a>
+                <a asp-action="Index" asp-route-status="Open" class="btn btn-sm @(Model.SelectedStatusFilter == TicketStatuses.Open ? "btn-warning text-dark" : "btn-light")">Open (@Model.OpenTickets)</a>
+                <a asp-action="Index" asp-route-status="In Progress" class="btn btn-sm @(Model.SelectedStatusFilter == TicketStatuses.InProgress ? "btn-info text-white" : "btn-light")">In Progress</a>
+                <a asp-action="Index" asp-route-status="Resolved" class="btn btn-sm @(Model.SelectedStatusFilter == TicketStatuses.Resolved ? "btn-success" : "btn-light")">Resolved</a>
+                <a asp-action="Index" asp-route-status="Closed" class="btn btn-sm @(Model.SelectedStatusFilter == TicketStatuses.Closed ? "btn-secondary" : "btn-light")">Closed</a>
             </div>
         </div>
 
@@ -109,9 +109,9 @@
 
                             var statusClass = ticket.Status switch
                             {
-                                "Resolved" => "bg-success text-white",
-                                "Closed" => "bg-secondary text-white",
-                                "In Progress" => "bg-info text-dark",
+                                TicketStatuses.Resolved => "bg-success text-white",
+                                TicketStatuses.Closed => "bg-secondary text-white",
+                                TicketStatuses.InProgress => "bg-info text-dark",
                                 _ => "bg-warning text-dark"
                             };
 
@@ -314,9 +314,9 @@ else
                         {
                             var statusBadge = ticket.Status switch
                             {
-                                "Resolved" => "bg-success text-white",
-                                "Closed" => "bg-secondary text-white",
-                                "In Progress" => "bg-info text-dark",
+                                TicketStatuses.Resolved => "bg-success text-white",
+                                TicketStatuses.Closed => "bg-secondary text-white",
+                                TicketStatuses.InProgress => "bg-info text-dark",
                                 _ => "bg-warning text-dark"
                             };
 

@@ -1,7 +1,196 @@
 @model SpendSmart.Models.TransactionViewModel
 @using SpendSmart.Models
-@{ ViewData["Title"] = "Edit transaction"; var categories = (IReadOnlyList<Category>)ViewBag.Categories; }
-<div class="dashboard-header"><div><span class="eyebrow"><i class="bi bi-pencil"></i> Transaction</span><h1>Edit transaction</h1></div></div>
-<section class="demo-panel form-panel"><form asp-action="Edit" method="post"><input asp-for="Id" type="hidden" /><div asp-validation-summary="ModelOnly" class="text-danger small"></div>
-<div class="row g-3"><div class="col-md-6"><label asp-for="Description" class="form-label">Title</label><input asp-for="Description" class="form-control" /></div><div class="col-md-6"><label asp-for="Type" class="form-label">Type</label><select asp-for="Type" class="form-select" id="transactionType"><option>Expense</option><option>Income</option></select></div><div class="col-md-6"><label asp-for="Amount" class="form-label">Amount</label><input asp-for="Amount" class="form-control" type="number" step="0.01" /></div><div class="col-md-6"><label asp-for="TransactionDate" class="form-label">Date</label><input asp-for="TransactionDate" class="form-control" type="date" /></div><div class="col-12"><label asp-for="CategoryId" class="form-label">Category</label><select asp-for="CategoryId" class="form-select" id="categoryId">@foreach (var category in categories) { <option value="@category.Id" data-type="@category.Type">@category.Type - @category.Name</option> }</select><span asp-validation-for="CategoryId" class="text-danger small"></span></div><div class="col-12"><label asp-for="Remarks" class="form-label">Remarks</label><textarea asp-for="Remarks" class="form-control" rows="3"></textarea></div></div><button class="btn btn-primary mt-3">Save changes</button> <a class="btn btn-light mt-3" asp-action="Details" asp-route-id="@Model.Id">Cancel</a></form></section>
-@section Scripts { <script>const type=document.getElementById('transactionType'),category=document.getElementById('categoryId');function filter(){Array.from(category.options).forEach(o=>o.hidden=o.dataset.type!==type.value);if(category.selectedOptions[0]?.hidden){const first=Array.from(category.options).find(o=>!o.hidden);category.value=first?.value||'';}}type.addEventListener('change',filter);filter();</script> }
+@{ 
+    ViewData["Title"] = "Edit transaction"; 
+    var categories = (IReadOnlyList<Category>)ViewBag.Categories; 
+    var currentAccId = Model.CashAccountId;
+}
+<div class="dashboard-header">
+    <div>
+        <span class="eyebrow"><i class="bi bi-pencil"></i> Transaction</span>
+        <h1>Edit transaction</h1>
+    </div>
+</div>
+
+<section class="demo-panel form-panel">
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger p-2 mb-3 small"></div>
+    }
+
+    <form asp-action="Edit" method="post">
+        <input asp-for="Id" type="hidden" />
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="Description" class="form-label">Title</label>
+                <input asp-for="Description" class="form-control" required />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Type" class="form-label">Type</label>
+                <select asp-for="Type" class="form-select" id="transactionType">
+                    <option>Expense</option>
+                    <option>Income</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Amount" class="form-label">Amount (₹)</label>
+                <input asp-for="Amount" class="form-control" type="number" step="0.01" min="0.01" required />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="TransactionDate" class="form-label">Date</label>
+                <input asp-for="TransactionDate" class="form-control" type="date" required />
+            </div>
+            <div class="col-12">
+                <label asp-for="CategoryId" class="form-label">Category</label>
+                <select asp-for="CategoryId" class="form-select" id="categoryId">
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id" data-type="@category.Type">@category.Type - @category.Name</option>
+                    }
+                </select>
+                <span asp-validation-for="CategoryId" class="text-danger small"></span>
+            </div>
+            
+            <!-- Innovative Bank / Wallet Selector -->
+            <div class="col-12">
+                <label class="form-label d-flex justify-content-between align-items-center">
+                    <span>Account / Bank / Wallet <span class="text-danger">*</span></span>
+                    <span class="badge bg-light text-secondary border fw-normal" id="accountBadge">Selected: @(Model.CashAccountName ?? "Cash")</span>
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light fs-5 px-3" id="accountIcon">🏦</span>
+                    <select class="form-select fw-semibold" id="accountSelect" name="SelectedAccountChoice" onchange="handleAccountSelection(this)">
+                        @if (ViewBag.CashAccounts != null && ((IEnumerable<SpendSmart.Models.CashAccount>)ViewBag.CashAccounts).Any())
+                        {
+                            <optgroup label="⭐ Your Active Accounts">
+                                @foreach (var acc in (IEnumerable<SpendSmart.Models.CashAccount>)ViewBag.CashAccounts)
+                                {
+                                    var symbol = acc.AccountType switch {
+                                        "Cash Wallet" => "💵",
+                                        "Digital Wallet" => "📱",
+                                        _ => "🏦"
+                                    };
+                                    if (acc.Id == currentAccId)
+                                    {
+                                        <option value="ACC:@acc.Id" data-icon="@symbol" data-name="@acc.Name" selected>@symbol @acc.Name (@acc.AccountType)</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="ACC:@acc.Id" data-icon="@symbol" data-name="@acc.Name">@symbol @acc.Name (@acc.AccountType)</option>
+                                    }
+                                }
+                            </optgroup>
+                        }
+                        <optgroup label="🏦 Top Popular Banks & Cash">
+                            <option value="TOP:Cash Wallet:Cash Wallet:💵" data-icon="💵" data-name="Cash Wallet">💵 Cash Wallet (Physical Cash)</option>
+                            <option value="TOP:State Bank of India (SBI):Savings Bank:🏦" data-icon="🏦" data-name="State Bank of India (SBI)">🏦 State Bank of India (SBI)</option>
+                            <option value="TOP:HDFC Bank:Savings Bank:🏦" data-icon="🏦" data-name="HDFC Bank">🏦 HDFC Bank</option>
+                            <option value="TOP:ICICI Bank:Savings Bank:🏦" data-icon="🏦" data-name="ICICI Bank">🏦 ICICI Bank</option>
+                            <option value="TOP:Punjab National Bank (PNB):Savings Bank:🏦" data-icon="🏦" data-name="Punjab National Bank (PNB)">🏦 Punjab National Bank (PNB)</option>
+                            <option value="TOP:Bank of Baroda (BOB):Savings Bank:🏦" data-icon="🏦" data-name="Bank of Baroda (BOB)">🏦 Bank of Baroda (BOB)</option>
+                            <option value="TOP:Axis Bank:Savings Bank:🏦" data-icon="🏦" data-name="Axis Bank">🏦 Axis Bank</option>
+                            <option value="TOP:Kotak Mahindra Bank:Savings Bank:🏦" data-icon="🏦" data-name="Kotak Mahindra Bank">🏦 Kotak Mahindra Bank</option>
+                            <option value="TOP:Canara Bank:Savings Bank:🏦" data-icon="🏦" data-name="Canara Bank">🏦 Canara Bank</option>
+                            <option value="TOP:Union Bank of India:Savings Bank:🏦" data-icon="🏦" data-name="Union Bank of India">🏦 Union Bank of India</option>
+                            <option value="TOP:Bank of India (BOI):Savings Bank:🏦" data-icon="🏦" data-name="Bank of India (BOI)">🏦 Bank of India (BOI)</option>
+                            <option value="TOP:IndusInd Bank:Savings Bank:🏦" data-icon="🏦" data-name="IndusInd Bank">🏦 IndusInd Bank</option>
+                            <option value="TOP:Paytm / PhonePe / GPay:Digital Wallet:📱" data-icon="📱" data-name="Paytm / PhonePe / GPay">📱 Paytm / PhonePe / GPay (UPI Digital Wallet)</option>
+                        </optgroup>
+                        <optgroup label="➕ Custom Bank / Other">
+                            <option value="OTHER" data-icon="🏛️" data-name="Custom Other Bank / Wallet">➕ Other Bank / Wallet (Type custom name)...</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <input type="hidden" name="CashAccountId" value="@(currentAccId ?? 0)" />
+
+                <!-- Dynamic Custom Bank Input Card -->
+                <div id="customBankCard" class="card mt-2 border-primary-subtle shadow-sm p-3 bg-light-subtle" style="display: none; border-radius: 12px;">
+                    <div class="d-flex align-items-center gap-2 mb-2 text-primary fw-semibold small">
+                        <i class="bi bi-bank2"></i> Save New Bank / Wallet to SQL Server
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-7">
+                            <label class="form-label small mb-1 fw-medium">Bank / Wallet Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" id="customAccountName" name="CustomAccountName" placeholder="e.g. Federal Bank, IDFC First Bank, Airtel Money" maxlength="100" />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small mb-1 fw-medium">Account Type</label>
+                            <select class="form-select form-select-sm" name="CustomAccountType">
+                                <option value="Savings Bank" selected>🏦 Savings Bank</option>
+                                <option value="Salary Account">💳 Salary Account</option>
+                                <option value="Current Account">🏛️ Current Account</option>
+                                <option value="Digital Wallet">📱 Digital Wallet / UPI</option>
+                                <option value="Cash Wallet">💵 Cash Wallet</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mt-1">
+                            <label class="form-label small mb-1 fw-medium">Starting Balance (₹)</label>
+                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" name="CustomOpeningBalance" value="0" placeholder="0.00" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <label asp-for="Remarks" class="form-label">Remarks</label>
+                <textarea asp-for="Remarks" class="form-control" rows="3"></textarea>
+            </div>
+        </div>
+
+        <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Save changes</button> 
+        <a class="btn btn-light mt-3" asp-action="Details" asp-route-id="@Model.Id">Cancel</a>
+    </form>
+</section>
+
+@section Scripts { 
+    <script>
+        const type = document.getElementById('transactionType');
+        const category = document.getElementById('categoryId');
+
+        function filter() {
+            Array.from(category.options).forEach(o => o.hidden = o.dataset.type !== type.value);
+            if (category.selectedOptions[0]?.hidden) {
+                const first = Array.from(category.options).find(o => !o.hidden);
+                category.value = first?.value || '';
+            }
+        }
+        type.addEventListener('change', filter);
+        filter();
+
+        function handleAccountSelection(select) {
+            if (!select) return;
+            const selectedOption = select.options[select.selectedIndex];
+            if (!selectedOption) return;
+
+            const icon = selectedOption.getAttribute('data-icon') || '🏦';
+            const name = selectedOption.getAttribute('data-name') || '';
+
+            const iconSpan = document.getElementById('accountIcon');
+            if (iconSpan) iconSpan.textContent = icon;
+
+            const badge = document.getElementById('accountBadge');
+            if (badge) badge.textContent = 'Selected: ' + name;
+
+            const customCard = document.getElementById('customBankCard');
+            const customNameInput = document.getElementById('customAccountName');
+
+            if (select.value === 'OTHER') {
+                if (customCard) customCard.style.display = 'block';
+                if (customNameInput) {
+                    customNameInput.required = true;
+                    customNameInput.focus();
+                }
+            } else {
+                if (customCard) customCard.style.display = 'none';
+                if (customNameInput) {
+                    customNameInput.required = false;
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const accSelect = document.getElementById('accountSelect');
+            if (accSelect) handleAccountSelection(accSelect);
+        });
+    </script> 
+}

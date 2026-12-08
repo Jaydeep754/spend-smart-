@@ -79,9 +79,9 @@
                         var rowClass = isUnseen ? "table-warning border-start border-4 border-warning fw-semibold" : "";
                         var statusBadge = ticket.Status switch
                         {
-                            "Resolved" => "bg-success text-white",
-                            "Closed" => "bg-secondary text-white",
-                            "In Progress" => "bg-info text-dark",
+                            TicketStatuses.Resolved => "bg-success text-white",
+                            TicketStatuses.Closed => "bg-secondary text-white",
+                            TicketStatuses.InProgress => "bg-info text-dark",
                             _ => "bg-warning text-dark"
                         };
                         var priorityBadge = ticket.Priority switch
@@ -143,9 +143,23 @@
                         {
                             <button class="btn btn-sm btn-light me-1" data-bs-toggle="modal" data-bs-target="#emailModal" data-user-id="@user.Id" data-user-name="@user.DisplayName"><i class="bi bi-envelope"></i> Email</button>
                         }
-                        @if (user.Id != int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
+                        @if (user.Id != User.GetRequiredUserId())
                         {
-                            <form asp-action="ToggleSuspension" method="post" class="d-inline"><input type="hidden" name="id" value="@user.Id" /><button class="btn btn-sm @(user.IsSuspended ? "btn-outline-success" : "btn-outline-danger")">@(user.IsSuspended ? "Reactivate" : "Suspend")</button></form>
+                            var isAdminRow = user.Role == UserRoles.Admin;
+                            <form asp-action="ChangeRole" method="post" class="d-inline"
+                                  data-confirm="@(isAdminRow ? $"Remove administrator rights from {user.UserName}?" : $"Give {user.UserName} full administrator rights?")"
+                                  onsubmit="return confirm(this.dataset.confirm);">
+                                <input type="hidden" name="id" value="@user.Id" />
+                                <button class="btn btn-sm btn-outline-secondary me-1"><i class="bi @(isAdminRow ? "bi-person-dash" : "bi-shield-plus")"></i> @(isAdminRow ? "Make user" : "Make admin")</button>
+                            </form>
+                            if (!isAdminRow || user.IsSuspended)
+                            {
+                                <form asp-action="ToggleSuspension" method="post" class="d-inline"><input type="hidden" name="id" value="@user.Id" /><button class="btn btn-sm @(user.IsSuspended ? "btn-outline-success" : "btn-outline-danger")">@(user.IsSuspended ? "Reactivate" : "Suspend")</button></form>
+                            }
+                        }
+                        else
+                        {
+                            <span class="badge bg-light text-muted border">You</span>
                         }
                     </td>
                 </tr>
@@ -153,6 +167,44 @@
             </tbody>
         </table>
     </div>
+</section>
+
+<!-- Administrative Audit Trail -->
+<section class="demo-panel mt-4">
+    <div class="panel-heading">
+        <h3 class="d-flex align-items-center gap-2"><i class="bi bi-shield-lock-fill text-primary"></i> Administrative Audit Trail</h3>
+        <span class="badge bg-light text-dark border">@Model.RecentAuditLogs.Count recent events</span>
+    </div>
+    @if (Model.RecentAuditLogs.Count == 0)
+    {
+        <p class="muted p-3 mb-0">No administrative audit events recorded yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Timestamp (UTC)</th>
+                        <th>Administrator</th>
+                        <th>Action Type</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.RecentAuditLogs)
+                    {
+                        <tr>
+                            <td><small class="text-muted">@log.Timestamp.ToString("dd MMM yyyy, hh:mm:ss tt")</small></td>
+                            <td><strong>@(log.AdminUser?.DisplayName ?? "System")</strong></td>
+                            <td><span class="badge bg-secondary-subtle text-secondary border">@log.ActionType</span></td>
+                            <td class="text-dark">@log.Description</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </section>
 
 <div class="modal fade" id="emailModal" tabindex="-1" aria-hidden="true">

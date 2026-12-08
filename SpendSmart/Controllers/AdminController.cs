@@ -5,10 +5,11 @@ using Microsoft.EntityFrameworkCore;
 using SpendSmart.Data;
 using SpendSmart.Models;
 using SpendSmart.Services;
+using SpendSmart.Infrastructure;
 
 namespace SpendSmart.Controllers;
 
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = UserRoles.Admin)]
 public sealed class AdminController : Controller
 {
     private readonly SpendSmartDbContext _db;
@@ -45,6 +46,12 @@ public sealed class AdminController : Controller
 
         var unseenCount = tickets.Count(x => !x.IsSeenByAdmin);
 
+        var auditLogs = await _db.AdminAuditLogs
+            .Include(x => x.AdminUser)
+            .OrderByDescending(x => x.Timestamp)
+            .Take(10)
+            .ToListAsync();
+
         return View(new AdminDashboardViewModel
         {
             TotalUsers = users.Count,
@@ -55,14 +62,16 @@ public sealed class AdminController : Controller
             Users = users,
             TotalTickets = tickets.Count,
             UnseenTicketsCount = unseenCount,
-            RecentTickets = tickets
+            RecentTickets = tickets,
+            RecentAuditLogs = auditLogs
         });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleSuspension(int id)
     {
-        if (id == CurrentUserId())
+        var adminId = (User.GetUserId() ?? 0);
+        if (id == adminId)
         {
             TempData["AdminError"] = "You cannot suspend your own account.";
             return RedirectToAction(nameof(Index));
@@ -70,11 +79,70 @@ public sealed class AdminController : Controller
 
         var user = await _db.Users.SingleOrDefaultAsync(x => x.Id == id);
         if (user is null) return NotFound();
+        if (!user.IsSuspended && user.Role == UserRoles.Admin)
+        {
+            TempData["AdminError"] = $"'{user.UserName}' is an administrator. Change their role to User before suspending them.";
+            return RedirectToAction(nameof(Index));
+        }
         user.IsSuspended = !user.IsSuspended;
+
+        _db.AdminAuditLogs.Add(new AdminAuditLog
+        {
+            AdminUserId = adminId,
+            ActionType = "UserSuspensionToggled",
+            TargetUserId = user.Id,
+            Description = $"Admin changed suspension status for '{user.UserName}' to {(user.IsSuspended ? "Suspended" : "Active")}."
+        });
+
         await _db.SaveChangesAsync();
-        TempData["AdminMessage"] = user.IsSuspended ? "Account suspended." : "Account reactivated.";
+        TempData["AdminMessage"] = user.IsSuspended ? $"Account for '{user.UserName}' has been suspended." : $"Account for '{user.UserName}' has been reactivated.";
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangeRole(int id)
+    {
+        var adminId = User.GetUserId() ?? 0;
+        if (id == adminId)
+        {
+            TempData["AdminError"] = "You cannot change your own role.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var user = await _db.Users.SingleOrDefaultAsync(x => x.Id == id);
+        if (user is null) return NotFound();
+
+        if (user.Role != UserRoles.Admin && user.IsSuspended)
+        {
+            TempData["AdminError"] = $"Reactivate '{user.UserName}' before making them an administrator.";
+            return RedirectToAction(nameof(Index));
+        }
+        if (user.Role == UserRoles.Admin &&
+            await _db.Users.CountAsync(x => x.Role == UserRoles.Admin && !x.IsSuspended) <= 1)
+        {
+            TempData["AdminError"] = "There must always be at least one active administrator.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var previousRole = user.Role;
+        user.Role = previousRole == UserRoles.Admin ? UserRoles.User : UserRoles.Admin;
+
+        _db.AdminAuditLogs.Add(new AdminAuditLog
+        {
+            AdminUserId = adminId,
+            ActionType = "UserRoleChanged",
+            TargetUserId = user.Id,
+            Description = $"Admin changed role of '{user.UserName}' from {previousRole} to {user.Role}."
+        });
+
+        await _db.SaveChangesAsync();
+        TempData["AdminMessage"] = user.Role == UserRoles.Admin
+            ? $"'{user.UserName}' is now an administrator."
+            : $"'{user.UserName}' is now a regular user.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max] + "…";
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SendEmail(AdminEmailViewModel model)
@@ -108,6 +176,15 @@ public sealed class AdminController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        _db.AdminAuditLogs.Add(new AdminAuditLog
+        {
+            AdminUserId = User.GetUserId() ?? 0,
+            ActionType = "UserEmailed",
+            TargetUserId = user.Id,
+            Description = $"Admin emailed '{user.UserName}' with subject \"{Truncate(model.Subject.Trim(), 200)}\"."
+        });
+        await _db.SaveChangesAsync();
+
         TempData["AdminMessage"] = $"Message sent to {user.DisplayName}.";
         return RedirectToAction(nameof(Index));
     }
@@ -124,9 +201,4 @@ public sealed class AdminController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    private int CurrentUserId()
-    {
-        var claim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
-        return claim != null && int.TryParse(claim.Value, out var id) ? id : 0;
-    }
 }
